@@ -1,0 +1,296 @@
+file,line,txn_id,account,property,category,ignore,period,expected_review,review_reason,via_decision,phase,case
+exports/chase0101_2026Q1.csv,2,T0096,sp-checking,SP,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,3,T0092,sp-checking,SP,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,4,T0090,sp-checking,SP,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,5,T0088,sp-checking,SP,Admin,FALSE,2026-03,false,,false,1,
+exports/chase0101_2026Q1.csv,6,T0079,sp-checking,SP,Payment,TRUE,2026-03,false,,false,1,card_payment
+exports/chase0101_2026Q1.csv,7,T0072,sp-checking,SP,Mortgage Payment,FALSE,2026-03,false,,false,1,noisy_ach
+exports/chase0101_2026Q1.csv,8,T0069,sp-checking,SP,Management,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,9,T0067,sp-checking,SP,Capital Expenditure,FALSE,2026-03,true,no_rule,false,1,paper_check
+exports/chase0101_2026Q1.csv,10,T0066,sp-checking,SP,Income,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,11,T0062,sp-checking,SP,Income,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,12,T0059,sp-checking,SP,Income,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,13,T0057,sp-checking,SP,Admin,FALSE,2026-02,false,,false,1,
+exports/chase0101_2026Q1.csv,14,T0049,sp-checking,SP,Payment,TRUE,2026-02,false,,false,1,card_payment
+exports/chase0101_2026Q1.csv,15,T0042,sp-checking,SP,Mortgage Payment,FALSE,2026-02,false,,false,1,noisy_ach
+exports/chase0101_2026Q1.csv,16,T0041,sp-checking,SP,Transfer,TRUE,2026-02,false,,false,1,inter_property_transfer
+exports/chase0101_2026Q1.csv,17,T0037,sp-checking,SP,Management,FALSE,2026-02,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,18,T0035,sp-checking,SP,Income,FALSE,2026-02,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,19,T0031,sp-checking,SP,Income,FALSE,2026-02,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,20,T0029,sp-checking,SP,Income,FALSE,2026-02,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,21,T0027,sp-checking,SP,Admin,FALSE,2026-01,false,,false,1,
+exports/chase0101_2026Q1.csv,22,T0026,sp-checking,SP,Insurance,FALSE,2026-01,false,,false,1,noisy_ach
+exports/chase0101_2026Q1.csv,23,T0013,sp-checking,SP,Mortgage Payment,FALSE,2026-01,false,,false,1,noisy_ach
+exports/chase0101_2026Q1.csv,24,T0009,sp-checking,SP,Management,FALSE,2026-01,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,25,T0007,sp-checking,SP,Income,FALSE,2026-01,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,26,T0003,sp-checking,SP,Income,FALSE,2026-01,false,,false,1,zelle_person
+exports/chase0101_2026Q1.csv,27,T0001,sp-checking,SP,Income,FALSE,2026-01,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,2,T0191,sp-checking,SP,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,3,T0187,sp-checking,SP,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,4,T0185,sp-checking,SP,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,5,T0183,sp-checking,SP,Admin,FALSE,2026-06,false,,false,1,
+exports/chase0101_2026Q2.csv,6,T0173,sp-checking,SP,Payment,TRUE,2026-06,false,,false,1,card_payment
+exports/chase0101_2026Q2.csv,7,T0168,sp-checking,SP,Mortgage Payment,FALSE,2026-06,false,,false,1,noisy_ach
+exports/chase0101_2026Q2.csv,8,T0162,sp-checking,SP,Management,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,9,T0160,sp-checking,SP,Income,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,10,T0156,sp-checking,SP,Income,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,11,T0154,sp-checking,SP,Income,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,12,T0152,sp-checking,SP,Admin,FALSE,2026-05,false,,false,1,
+exports/chase0101_2026Q2.csv,13,T0143,sp-checking,SP,Payment,TRUE,2026-05,false,,false,1,card_payment
+exports/chase0101_2026Q2.csv,14,T0137,sp-checking,WW,Repair & Maintenance,FALSE,2026-05,false,,true,1,cross_property_checking
+exports/chase0101_2026Q2.csv,15,T0135,sp-checking,SP,Mortgage Payment,FALSE,2026-05,false,,false,1,noisy_ach
+exports/chase0101_2026Q2.csv,16,T0129,sp-checking,SP,Management,FALSE,2026-05,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,17,T0127,sp-checking,SP,Income,FALSE,2026-05,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,18,T0123,sp-checking,SP,Income,FALSE,2026-05,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,19,T0121,sp-checking,SP,Income,FALSE,2026-05,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,20,T0119,sp-checking,SP,Admin,FALSE,2026-04,false,,false,1,
+exports/chase0101_2026Q2.csv,21,T0118,sp-checking,SP,Property Tax,FALSE,2026-04,false,,false,1,amount_condition
+exports/chase0101_2026Q2.csv,22,T0114,sp-checking,SP,Insurance,FALSE,2026-04,false,,false,1,noisy_ach
+exports/chase0101_2026Q2.csv,23,T0107,sp-checking,SP,Payment,TRUE,2026-04,false,,false,1,card_payment
+exports/chase0101_2026Q2.csv,24,T0101,sp-checking,SP,Mortgage Payment,FALSE,2026-04,false,,false,1,noisy_ach
+exports/chase0101_2026Q2.csv,25,T0098,sp-checking,SP,Management,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,26,T0096,sp-checking,SP,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,27,T0092,sp-checking,SP,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,28,T0090,sp-checking,SP,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0101_2026Q2.csv,29,T0088,sp-checking,SP,Admin,FALSE,2026-03,false,,false,1,
+exports/chase0101_2026Q3.csv,2,T0276,sp-checking,SP,Admin,FALSE,2026-09,false,,false,1,
+exports/chase0101_2026Q3.csv,3,T0264,sp-checking,SP,Payment,TRUE,2026-09,false,,false,1,card_payment
+exports/chase0101_2026Q3.csv,4,T0258,sp-checking,SP,Mortgage Payment,FALSE,2026-09,false,,false,1,noisy_ach
+exports/chase0101_2026Q3.csv,5,T0253,sp-checking,SP,Management,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,6,T0251,sp-checking,SP,Income,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,7,T0247,sp-checking,SP,Income,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,8,T0245,sp-checking,SP,Income,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,9,T0243,sp-checking,SP,Admin,FALSE,2026-08,false,,false,1,
+exports/chase0101_2026Q3.csv,10,T0235,sp-checking,SP,Payment,TRUE,2026-08,false,,false,1,nondesignated_payer
+exports/chase0101_2026Q3.csv,11,T0234,sp-checking,SP,Payment,TRUE,2026-08,false,,false,1,card_payment
+exports/chase0101_2026Q3.csv,12,T0227,sp-checking,SP,Mortgage Payment,FALSE,2026-08,false,,false,1,noisy_ach
+exports/chase0101_2026Q3.csv,13,T0223,sp-checking,SP,Management,FALSE,2026-08,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,14,T0221,sp-checking,SP,Income,FALSE,2026-08,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,15,T0217,sp-checking,SP,Income,FALSE,2026-08,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,16,T0215,sp-checking,SP,Income,FALSE,2026-08,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,17,T0213,sp-checking,SP,Admin,FALSE,2026-07,false,,false,1,
+exports/chase0101_2026Q3.csv,18,T0210,sp-checking,SP,Insurance,FALSE,2026-07,false,,false,1,noisy_ach
+exports/chase0101_2026Q3.csv,19,T0204,sp-checking,SP,Payment,TRUE,2026-07,false,,false,1,card_payment
+exports/chase0101_2026Q3.csv,20,T0199,sp-checking,SP,Mortgage Payment,FALSE,2026-07,false,,false,1,noisy_ach
+exports/chase0101_2026Q3.csv,21,T0193,sp-checking,SP,Management,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,22,T0191,sp-checking,SP,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,23,T0187,sp-checking,SP,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,24,T0185,sp-checking,SP,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0101_2026Q3.csv,25,T0183,sp-checking,SP,Admin,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q1.csv,2,T0095,sp-card,SP,Admin,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q1.csv,3,T0087,sp-card,SP,Operating Supply,FALSE,2026-03,false,,false,1,
+exports/chase0202_2026Q1.csv,4,T0086,sp-card,SP,Repair & Maintenance,FALSE,2026-03,false,,false,1,
+exports/chase0202_2026Q1.csv,5,T0083,sp-card,SP,Admin,FALSE,2026-03,false,,false,1,rule_precedence
+exports/chase0202_2026Q1.csv,6,T0078,sp-card,SP,Payment,TRUE,2026-03,false,,false,1,card_payment
+exports/chase0202_2026Q1.csv,7,T0077,sp-card,SP,Operating Supply,FALSE,2026-03,true,rule_conflict,false,1,rule_conflict
+exports/chase0202_2026Q1.csv,8,T0074,sp-card,SP,Repair & Maintenance,FALSE,2026-03,false,,false,1,
+exports/chase0202_2026Q1.csv,9,T0070,sp-card,SP,Landscaping,FALSE,2026-03,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q1.csv,10,T0068,sp-card,SP,Utility,FALSE,2026-03,false,,false,1,
+exports/chase0202_2026Q1.csv,11,T0065,sp-card,SP,Admin,FALSE,2026-03,false,,false,1,
+exports/chase0202_2026Q1.csv,12,T0056,sp-card,SP,Marketing & Advertising,FALSE,2026-02,false,,false,1,
+exports/chase0202_2026Q1.csv,13,T0054,sp-card,SP,Admin,FALSE,2026-02,false,,false,1,rule_precedence
+exports/chase0202_2026Q1.csv,14,T0052,sp-card,SP,Operating Supply,FALSE,2026-02,false,,false,1,
+exports/chase0202_2026Q1.csv,15,T0048,sp-card,SP,Payment,TRUE,2026-02,false,,false,1,card_payment
+exports/chase0202_2026Q1.csv,16,T0047,sp-card,SP,Meals Expense,FALSE,2026-02,false,,false,1,
+exports/chase0202_2026Q1.csv,17,T0044,sp-card,SP,Utility,FALSE,2026-02,false,,false,1,
+exports/chase0202_2026Q1.csv,18,T0038,sp-card,SP,Landscaping,FALSE,2026-02,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q1.csv,19,T0036,sp-card,SP,Utility,FALSE,2026-02,false,,false,1,
+exports/chase0202_2026Q1.csv,20,T0034,sp-card,SP,Admin,FALSE,2026-02,false,,false,1,
+exports/chase0202_2026Q1.csv,21,T0025,sp-card,SP,Marketing & Advertising,FALSE,2026-01,false,,false,1,
+exports/chase0202_2026Q1.csv,22,T0023,sp-card,SP,Admin,FALSE,2026-01,false,,false,1,rule_precedence
+exports/chase0202_2026Q1.csv,23,T0020,sp-card,SP,Cleaning and Janitorial Services,FALSE,2026-01,false,,false,1,
+exports/chase0202_2026Q1.csv,24,T0019,sp-card,SP,Marketing & Advertising,FALSE,2026-01,false,,false,1,
+exports/chase0202_2026Q1.csv,25,T0017,sp-card,SP,Marketing & Advertising,FALSE,2026-01,false,,false,1,
+exports/chase0202_2026Q1.csv,26,T0011,sp-card,SP,Landscaping,FALSE,2026-01,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q1.csv,27,T0010,sp-card,SP,Utility,FALSE,2025-12,false,,true,1,period_override
+exports/chase0202_2026Q1.csv,28,T0008,sp-card,SP,Utility,FALSE,2026-01,false,,false,1,
+exports/chase0202_2026Q1.csv,29,T0006,sp-card,SP,Admin,FALSE,2026-01,false,,false,1,
+exports/chase0202_2026Q2.csv,2,T0190,sp-card,SP,Admin,FALSE,2026-07,false,,false,1,
+exports/chase0202_2026Q2.csv,3,T0180,sp-card,SP,Meals Expense,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,4,T0179,sp-card,SP,Operating Supply,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,5,T0178,sp-card,SP,Admin,FALSE,2026-06,false,,false,1,rule_precedence
+exports/chase0202_2026Q2.csv,6,T0176,sp-card,SP,Operating Supply,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,7,T0172,sp-card,SP,Payment,TRUE,2026-06,false,,false,1,card_payment
+exports/chase0202_2026Q2.csv,8,T0170,sp-card,SP,Utility,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,9,T0167,sp-card,SP,Repair & Maintenance,FALSE,2026-06,false,,false,1,card_return
+exports/chase0202_2026Q2.csv,10,T0165,sp-card,SP,Meals Expense,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,11,T0163,sp-card,SP,Landscaping,FALSE,2026-06,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q2.csv,12,T0161,sp-card,SP,Utility,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,13,T0159,sp-card,SP,Admin,FALSE,2026-06,false,,false,1,
+exports/chase0202_2026Q2.csv,14,T0151,sp-card,SP,Marketing & Advertising,FALSE,2026-05,false,,false,1,
+exports/chase0202_2026Q2.csv,15,T0149,sp-card,SP,Marketing & Advertising,FALSE,2026-05,false,,false,1,
+exports/chase0202_2026Q2.csv,16,T0148,sp-card,SP,Admin,FALSE,2026-05,false,,false,1,rule_precedence
+exports/chase0202_2026Q2.csv,17,T0146,sp-card,SP,Marketing & Advertising,FALSE,2026-05,false,,false,1,
+exports/chase0202_2026Q2.csv,18,T0142,sp-card,SP,Payment,TRUE,2026-05,false,,false,1,card_payment
+exports/chase0202_2026Q2.csv,19,T0141,sp-card,SP,Cleaning and Janitorial Services,FALSE,2026-05,false,,false,1,
+exports/chase0202_2026Q2.csv,20,T0140,sp-card,SP,Admin,FALSE,2026-05,false,,false,1,identical_same_day
+exports/chase0202_2026Q2.csv,21,T0139,sp-card,SP,Admin,FALSE,2026-05,false,,false,1,identical_same_day
+exports/chase0202_2026Q2.csv,22,T0130,sp-card,SP,Landscaping,FALSE,2026-05,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q2.csv,23,T0128,sp-card,SP,Utility,FALSE,2026-05,false,,false,1,
+exports/chase0202_2026Q2.csv,24,T0126,sp-card,SP,Admin,FALSE,2026-05,false,,false,1,
+exports/chase0202_2026Q2.csv,25,T0117,sp-card,SP,Operating Supply,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q2.csv,26,T0116,sp-card,SP,Operating Supply,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q2.csv,27,T0112,sp-card,SP,Cleaning and Janitorial Services,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q2.csv,28,T0111,sp-card,SP,Admin,FALSE,2026-04,false,,false,1,rule_precedence
+exports/chase0202_2026Q2.csv,29,T0106,sp-card,SP,Payment,TRUE,2026-04,false,,false,1,card_payment
+exports/chase0202_2026Q2.csv,30,T0105,sp-card,SP,Meals Expense,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q2.csv,31,T0104,sp-card,SP,Utility,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q2.csv,32,T0099,sp-card,SP,Landscaping,FALSE,2026-04,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q2.csv,33,T0097,sp-card,SP,Utility,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q2.csv,34,T0095,sp-card,SP,Admin,FALSE,2026-04,false,,false,1,
+exports/chase0202_2026Q3.csv,2,T0275,sp-card,SP,Marketing & Advertising,FALSE,2026-09,false,,false,1,
+exports/chase0202_2026Q3.csv,3,T0273,sp-card,SP,Meals Expense,FALSE,2026-09,false,,false,1,
+exports/chase0202_2026Q3.csv,4,T0272,sp-card,SP,Marketing & Advertising,FALSE,2026-09,false,,false,1,
+exports/chase0202_2026Q3.csv,5,T0269,sp-card,SP,Admin,FALSE,2026-09,false,,false,1,rule_precedence
+exports/chase0202_2026Q3.csv,6,T0263,sp-card,SP,Payment,TRUE,2026-09,false,,false,1,card_payment
+exports/chase0202_2026Q3.csv,7,T0257,sp-card,SP,Meals Expense,FALSE,2026-09,false,,false,1,
+exports/chase0202_2026Q3.csv,8,T0254,sp-card,SP,Landscaping,FALSE,2026-09,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q3.csv,9,T0252,sp-card,SP,Utility,FALSE,2026-09,false,,false,1,
+exports/chase0202_2026Q3.csv,10,T0250,sp-card,SP,Admin,FALSE,2026-09,false,,false,1,
+exports/chase0202_2026Q3.csv,11,T0242,sp-card,SP,Cleaning and Janitorial Services,FALSE,2026-08,false,,false,1,
+exports/chase0202_2026Q3.csv,12,T0240,sp-card,SP,Admin,FALSE,2026-08,true,no_rule,false,1,unknown_vendor
+exports/chase0202_2026Q3.csv,13,T0239,sp-card,SP,Admin,FALSE,2026-08,false,,false,1,rule_precedence
+exports/chase0202_2026Q3.csv,14,T0233,sp-card,SP,Payment,TRUE,2026-08,false,,false,1,card_payment
+exports/chase0202_2026Q3.csv,15,T0231,sp-card,SP,Repair & Maintenance,FALSE,2026-08,false,,false,1,
+exports/chase0202_2026Q3.csv,16,T0229,sp-card,SP,Utility,FALSE,2026-08,false,,false,1,
+exports/chase0202_2026Q3.csv,17,T0224,sp-card,SP,Landscaping,FALSE,2026-08,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q3.csv,18,T0222,sp-card,SP,Utility,FALSE,2026-08,false,,false,1,
+exports/chase0202_2026Q3.csv,19,T0220,sp-card,SP,Admin,FALSE,2026-08,false,,false,1,
+exports/chase0202_2026Q3.csv,20,T0207,sp-card,SP,Admin,FALSE,2026-07,false,,false,1,rule_precedence
+exports/chase0202_2026Q3.csv,21,T0203,sp-card,SP,Payment,TRUE,2026-07,false,,false,1,card_payment
+exports/chase0202_2026Q3.csv,22,T0202,sp-card,SP,Operating Supply,FALSE,2026-07,false,,false,1,
+exports/chase0202_2026Q3.csv,23,T0198,sp-card,SP,Cleaning and Janitorial Services,FALSE,2026-07,false,,false,1,
+exports/chase0202_2026Q3.csv,24,T0194,sp-card,SP,Landscaping,FALSE,2026-07,false,,false,1,same_vendor_other_account
+exports/chase0202_2026Q3.csv,25,T0192,sp-card,SP,Utility,FALSE,2026-07,false,,false,1,
+exports/chase0202_2026Q3.csv,26,T0190,sp-card,SP,Admin,FALSE,2026-07,false,,false,1,
+exports/chase0404_2026Q1.csv,2,T0094,ww-checking,WW,Income,FALSE,2026-04,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,3,T0093,ww-checking,WW,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,4,T0091,ww-checking,WW,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,5,T0089,ww-checking,WW,Admin,FALSE,2026-03,false,,false,1,
+exports/chase0404_2026Q1.csv,6,T0082,ww-checking,WW,Repair & Maintenance,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,7,T0080,ww-checking,WW,Payment,TRUE,2026-03,false,,false,1,shared_card_payment
+exports/chase0404_2026Q1.csv,8,T0073,ww-checking,WW,Mortgage Payment,FALSE,2026-03,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,9,T0064,ww-checking,WW,Income,FALSE,2026-03,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,10,T0063,ww-checking,WW,Income,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,11,T0060,ww-checking,WW,Income,FALSE,2026-03,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,12,T0058,ww-checking,WW,Admin,FALSE,2026-02,false,,false,1,
+exports/chase0404_2026Q1.csv,13,T0050,ww-checking,WW,Payment,TRUE,2026-02,false,,false,1,shared_card_payment
+exports/chase0404_2026Q1.csv,14,T0043,ww-checking,WW,Mortgage Payment,FALSE,2026-02,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,15,T0033,ww-checking,WW,Income,FALSE,2026-02,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,16,T0032,ww-checking,WW,Income,FALSE,2026-02,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,17,T0030,ww-checking,WW,Income,FALSE,2026-02,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,18,T0028,ww-checking,WW,Admin,FALSE,2026-01,false,,false,1,
+exports/chase0404_2026Q1.csv,19,T0014,ww-checking,WW,Mortgage Payment,FALSE,2026-01,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,20,T0005,ww-checking,WW,Income,FALSE,2026-01,false,,false,1,noisy_ach
+exports/chase0404_2026Q1.csv,21,T0004,ww-checking,WW,Income,FALSE,2026-01,false,,false,1,zelle_person
+exports/chase0404_2026Q1.csv,22,T0002,ww-checking,WW,Income,FALSE,2026-01,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,2,T0189,ww-checking,WW,Income,FALSE,2026-07,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,3,T0188,ww-checking,WW,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,4,T0186,ww-checking,WW,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,5,T0184,ww-checking,WW,Admin,FALSE,2026-06,false,,false,1,
+exports/chase0404_2026Q2.csv,6,T0177,ww-checking,WW,Repair & Maintenance,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,7,T0174,ww-checking,WW,Payment,TRUE,2026-06,false,,false,1,shared_card_payment
+exports/chase0404_2026Q2.csv,8,T0169,ww-checking,WW,Mortgage Payment,FALSE,2026-06,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,9,T0158,ww-checking,WW,Income,FALSE,2026-06,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,10,T0157,ww-checking,WW,Income,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,11,T0155,ww-checking,WW,Income,FALSE,2026-06,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,12,T0153,ww-checking,WW,Admin,FALSE,2026-05,false,,false,1,
+exports/chase0404_2026Q2.csv,13,T0144,ww-checking,WW,Payment,TRUE,2026-05,false,,false,1,shared_card_payment
+exports/chase0404_2026Q2.csv,14,T0136,ww-checking,WW,Mortgage Payment,FALSE,2026-05,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,15,T0125,ww-checking,WW,Income,FALSE,2026-05,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,16,T0124,ww-checking,WW,Income,FALSE,2026-05,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,17,T0122,ww-checking,WW,Income,FALSE,2026-05,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,18,T0120,ww-checking,WW,Admin,FALSE,2026-04,false,,false,1,
+exports/chase0404_2026Q2.csv,19,T0108,ww-checking,WW,Payment,TRUE,2026-04,false,,false,1,shared_card_payment
+exports/chase0404_2026Q2.csv,20,T0102,ww-checking,WW,Mortgage Payment,FALSE,2026-04,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,21,T0094,ww-checking,WW,Income,FALSE,2026-04,false,,false,1,noisy_ach
+exports/chase0404_2026Q2.csv,22,T0093,ww-checking,WW,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,23,T0091,ww-checking,WW,Income,FALSE,2026-04,false,,false,1,zelle_person
+exports/chase0404_2026Q2.csv,24,T0089,ww-checking,WW,Admin,FALSE,2026-03,false,,false,1,
+exports/chase0404_2026Q3.csv,2,T0277,ww-checking,WW,Admin,FALSE,2026-09,false,,false,1,
+exports/chase0404_2026Q3.csv,3,T0268,ww-checking,WW,Repair & Maintenance,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,4,T0265,ww-checking,WW,Payment,TRUE,2026-09,false,,false,1,whole_card_one_payer
+exports/chase0404_2026Q3.csv,5,T0259,ww-checking,WW,Mortgage Payment,FALSE,2026-09,false,,false,1,noisy_ach
+exports/chase0404_2026Q3.csv,6,T0249,ww-checking,WW,Income,FALSE,2026-09,false,,false,1,noisy_ach
+exports/chase0404_2026Q3.csv,7,T0248,ww-checking,WW,Income,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,8,T0246,ww-checking,WW,Income,FALSE,2026-09,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,9,T0244,ww-checking,WW,Admin,FALSE,2026-08,false,,false,1,
+exports/chase0404_2026Q3.csv,10,T0228,ww-checking,WW,Mortgage Payment,FALSE,2026-08,false,,false,1,noisy_ach
+exports/chase0404_2026Q3.csv,11,T0219,ww-checking,WW,Income,FALSE,2026-08,false,,false,1,noisy_ach
+exports/chase0404_2026Q3.csv,12,T0218,ww-checking,WW,Income,FALSE,2026-08,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,13,T0216,ww-checking,WW,Income,FALSE,2026-08,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,14,T0214,ww-checking,WW,Admin,FALSE,2026-07,false,,false,1,
+exports/chase0404_2026Q3.csv,15,T0205,ww-checking,WW,Payment,TRUE,2026-07,false,,false,1,shared_card_payment
+exports/chase0404_2026Q3.csv,16,T0200,ww-checking,WW,Mortgage Payment,FALSE,2026-07,false,,false,1,noisy_ach
+exports/chase0404_2026Q3.csv,17,T0189,ww-checking,WW,Income,FALSE,2026-07,false,,false,1,noisy_ach
+exports/chase0404_2026Q3.csv,18,T0188,ww-checking,WW,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,19,T0186,ww-checking,WW,Income,FALSE,2026-07,false,,false,1,zelle_person
+exports/chase0404_2026Q3.csv,20,T0184,ww-checking,WW,Admin,FALSE,2026-06,false,,false,1,
+exports/chase0909_2026Q1.csv,2,T0061,fk-checking,FK,Admin,FALSE,2026-03,false,,false,1,
+exports/chase0909_2026Q1.csv,3,T0055,fk-checking,FK,Repair & Maintenance,FALSE,2026-02,false,,false,1,
+exports/chase0909_2026Q1.csv,4,T0040,fk-checking,FK,Transfer,TRUE,2026-02,false,,false,1,inter_property_transfer
+exports/chase0909_2026Q1.csv,5,T0024,fk-checking,FK,Income,FALSE,2026-01,false,,false,1,
+exports/chase0909_2026Q3.csv,2,T0274,fk-checking,FK,Income,FALSE,2026-09,false,,false,1,
+exports/chase0909_2026Q3.csv,3,T0260,fk-checking,FK,Repair & Maintenance,FALSE,2026-09,false,,false,1,
+exports/chase0909_2026Q3.csv,4,T0236,fk-checking,FK,Payment,TRUE,2026-08,false,,false,1,short_payment
+exports/chase0909_2026Q3.csv,5,T0211,fk-checking,FK,Income,FALSE,2026-07,false,,false,1,
+exports/amex00303_2026Q1.csv,2,T0085,shared-card,WW,Admin,FALSE,2026-03,false,,false,1,amex_padded_description
+exports/amex00303_2026Q1.csv,3,T0084,shared-card,WW,Operating Supply,FALSE,2026-03,false,,false,1,
+exports/amex00303_2026Q1.csv,4,T0081,shared-card,WW,Payment,TRUE,2026-03,false,,false,3,shared_card_payment
+exports/amex00303_2026Q1.csv,5,T0076,shared-card,WW,Operating Supply,FALSE,2026-03,false,,false,1,
+exports/amex00303_2026Q1.csv,6,T0075,shared-card,WW,Utility,FALSE,2026-03,false,,false,1,
+exports/amex00303_2026Q1.csv,7,T0071,shared-card,WW,Landscaping,FALSE,2026-03,false,,false,1,split_by_amount
+exports/amex00303_2026Q1.csv,8,T0053,shared-card,WW,Meals Expense,FALSE,2026-02,false,,false,1,
+exports/amex00303_2026Q1.csv,9,T0051,shared-card,WW,Payment,TRUE,2026-02,false,,false,3,shared_card_payment
+exports/amex00303_2026Q1.csv,10,T0046,shared-card,WW,Marketing & Advertising,FALSE,2026-02,false,,false,1,
+exports/amex00303_2026Q1.csv,11,T0045,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-02,false,,false,1,
+exports/amex00303_2026Q1.csv,12,T0039,shared-card,WW,Landscaping,FALSE,2026-02,false,,false,1,split_by_amount
+exports/amex00303_2026Q1.csv,13,T0022,shared-card,WW,Marketing & Advertising,FALSE,2026-01,false,,false,1,
+exports/amex00303_2026Q1.csv,14,T0021,shared-card,WW,Operating Supply,FALSE,2026-01,false,,false,1,
+exports/amex00303_2026Q1.csv,15,T0018,shared-card,WW,Utility,FALSE,2026-01,false,,false,1,
+exports/amex00303_2026Q1.csv,16,T0016,shared-card,WW,Operating Supply,FALSE,2026-01,false,,false,1,
+exports/amex00303_2026Q1.csv,17,T0015,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-01,false,,false,1,
+exports/amex00303_2026Q1.csv,18,T0012,shared-card,WW,Landscaping,FALSE,2026-01,false,,false,1,split_by_amount
+exports/amex00303_2026Q2.csv,2,T0182,shared-card,WW,Operating Supply,FALSE,2026-06,false,,false,1,
+exports/amex00303_2026Q2.csv,3,T0181,shared-card,WW,Marketing & Advertising,FALSE,2026-06,false,,false,1,
+exports/amex00303_2026Q2.csv,4,T0175,shared-card,WW,Payment,TRUE,2026-06,false,,false,3,shared_card_payment
+exports/amex00303_2026Q2.csv,5,T0171,shared-card,WW,Meals Expense,FALSE,2026-06,false,,false,1,
+exports/amex00303_2026Q2.csv,6,T0166,shared-card,WW,Meals Expense,FALSE,2026-06,false,,false,1,
+exports/amex00303_2026Q2.csv,7,T0164,shared-card,WW,Landscaping,FALSE,2026-06,false,,false,1,split_by_amount
+exports/amex00303_2026Q2.csv,8,T0150,shared-card,WW,Repair & Maintenance,FALSE,2026-05,false,,false,1,card_return
+exports/amex00303_2026Q2.csv,9,T0147,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-05,false,,false,1,
+exports/amex00303_2026Q2.csv,10,T0145,shared-card,WW,Payment,TRUE,2026-05,false,,false,3,shared_card_payment
+exports/amex00303_2026Q2.csv,11,T0138,shared-card,WW,Utility,FALSE,2026-05,false,,false,1,
+exports/amex00303_2026Q2.csv,12,T0134,shared-card,WW,Operating Supply,FALSE,2026-05,false,,false,1,
+exports/amex00303_2026Q2.csv,13,T0133,shared-card,WW,Repair & Maintenance,FALSE,2026-05,false,,false,1,
+exports/amex00303_2026Q2.csv,14,T0132,shared-card,WW,Meals Expense,FALSE,2026-05,false,,false,1,
+exports/amex00303_2026Q2.csv,15,T0131,shared-card,WW,Landscaping,FALSE,2026-05,false,,false,1,split_by_amount
+exports/amex00303_2026Q2.csv,16,T0115,shared-card,WW,Marketing & Advertising,FALSE,2026-04,false,,false,1,
+exports/amex00303_2026Q2.csv,17,T0113,shared-card,WW,Operating Supply,FALSE,2026-04,false,,false,1,
+exports/amex00303_2026Q2.csv,18,T0110,shared-card,WW,Payment,TRUE,2026-04,false,,false,3,shared_card_payment
+exports/amex00303_2026Q2.csv,19,T0109,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-04,false,,false,1,
+exports/amex00303_2026Q2.csv,20,T0103,shared-card,WW,Meals Expense,FALSE,2026-04,false,,false,1,
+exports/amex00303_2026Q2.csv,21,T0100,shared-card,WW,Landscaping,FALSE,2026-04,false,,false,1,split_by_amount
+exports/amex00303_2026Q3.csv,2,T0271,shared-card,WW,Repair & Maintenance,FALSE,2026-09,false,,false,1,
+exports/amex00303_2026Q3.csv,3,T0270,shared-card,WW,Operating Supply,FALSE,2026-09,false,,false,1,
+exports/amex00303_2026Q3.csv,4,T0267,shared-card,WW,Repair & Maintenance,FALSE,2026-09,false,,false,1,
+exports/amex00303_2026Q3.csv,5,T0266,shared-card,WW,Payment,TRUE,2026-09,false,,false,3,whole_card_one_payer
+exports/amex00303_2026Q3.csv,6,T0262,shared-card,WW,Utility,FALSE,2026-09,false,,false,1,
+exports/amex00303_2026Q3.csv,7,T0261,shared-card,WW,Marketing & Advertising,FALSE,2026-09,false,,false,1,
+exports/amex00303_2026Q3.csv,8,T0256,shared-card,FK,Landscaping,FALSE,2026-09,false,,false,1,quarter_end_lag
+exports/amex00303_2026Q3.csv,9,T0255,shared-card,WW,Landscaping,FALSE,2026-09,false,,false,1,split_by_amount
+exports/amex00303_2026Q3.csv,10,T0241,shared-card,WW,Landscaping,FALSE,2026-08,true,property_ambiguous,false,1,split_unknown_amount
+exports/amex00303_2026Q3.csv,11,T0238,shared-card,FK,Payment,TRUE,2026-08,false,,false,3,short_payment
+exports/amex00303_2026Q3.csv,12,T0237,shared-card,SP,Payment,TRUE,2026-08,false,,false,3,nondesignated_payer
+exports/amex00303_2026Q3.csv,13,T0232,shared-card,WW,Marketing & Advertising,FALSE,2026-08,false,,false,1,
+exports/amex00303_2026Q3.csv,14,T0230,shared-card,WW,Marketing & Advertising,FALSE,2026-08,false,,false,1,
+exports/amex00303_2026Q3.csv,15,T0226,shared-card,FK,Landscaping,FALSE,2026-08,false,,false,1,split_by_amount
+exports/amex00303_2026Q3.csv,16,T0225,shared-card,WW,Landscaping,FALSE,2026-08,false,,false,1,split_by_amount
+exports/amex00303_2026Q3.csv,17,T0212,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-07,false,,false,1,
+exports/amex00303_2026Q3.csv,18,T0209,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-07,false,,false,1,
+exports/amex00303_2026Q3.csv,19,T0208,shared-card,WW,Repair & Maintenance,FALSE,2026-07,false,,false,1,
+exports/amex00303_2026Q3.csv,20,T0206,shared-card,WW,Payment,TRUE,2026-07,false,,false,3,shared_card_payment
+exports/amex00303_2026Q3.csv,21,T0201,shared-card,WW,Utility,FALSE,2026-07,false,,false,1,
+exports/amex00303_2026Q3.csv,22,T0197,shared-card,WW,Cleaning and Janitorial Services,FALSE,2026-07,false,,false,1,
+exports/amex00303_2026Q3.csv,23,T0196,shared-card,FK,Landscaping,FALSE,2026-07,false,,false,1,split_by_amount
+exports/amex00303_2026Q3.csv,24,T0195,shared-card,WW,Landscaping,FALSE,2026-07,false,,false,1,split_by_amount

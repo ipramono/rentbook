@@ -1,0 +1,15 @@
+# Example deny-list. ALL ENTRIES ARE FAKE.
+#
+# The real list lives in private/denylist.txt (never committed). One entry per line,
+# matched case-insensitively as a plain substring. Blank lines and lines starting
+# with # are ignored. Put here anything that must never appear in the repo or be
+# sent to the AI step: partner, owner and tenant names, account numbers and their
+# last digits, property street names.
+#
+# Used by .githooks/pre-commit (blocks staged changes) and, from Phase 2, by the
+# AI redaction guard (refuses to send a row).
+
+Zanzibar Fakename
+Quentin Placeholder
+000099998888
+Nonexistent Ave

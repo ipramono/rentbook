@@ -117,9 +117,13 @@ Rules stay plain, human-readable files the owner can edit by hand.
   payment, overlapping re-import, noisy ACH strings, unknown vendor).
 - **Golden labels** for the fixtures; `rentbook eval` reports property accuracy, category
   accuracy, and review-queue rate.
-- **Private backtest**: Q1–Q3 2026 in the owner's sheet are already labeled. Running v1 on
-  those exports and diffing against the sheet is the real acceptance test. Runs only on the
-  owner's machine; results never committed.
+- **Q3 2026 shadow comparison (primary acceptance test)**: Q3 is already done by hand in the
+  owner's sheet. Run the tool on the original Q3 exports and diff its output against the
+  sheet's SPQ3 / WWQ3 / FKQ3 tabs, row by row and by category total. Every difference is
+  either a tool bug (fix it) or a mistake in the manual sheet (record it). Q1–Q2 are
+  extra backtests afterwards. Runs only on the owner's machine; results never committed.
+- `rentbook compare` (or equivalent) produces that diff: rows only in the tool, rows only in
+  the sheet, and rows in both with a different property, category, or amount.
 - Unit tests for every importer and rule edge case; CI runs tests, lint, and a secrets scan.
 
 ## 9. Privacy & repo rules (hard)
@@ -162,7 +166,7 @@ API are thin layers over the same core, so Phase 4 is new layers, not a rewrite.
 | Phase | Delivers | Done when |
 |---|---|---|
 | 0 | Repo skeleton, guardrails (gitignore, hook, CI), fixture generator | CI green; hook demonstrably blocks a CSV commit |
-| 1 | Import (3 formats, dedupe) → rules → ledger + totals export | Fixtures categorize per golden labels; **private backtest of one 2026 quarter matches the sheet** or every diff is explained |
+| 1 | Import (3 formats, dedupe) → rules → ledger + totals export | Fixtures categorize per golden labels; **Q3 2026 shadow comparison matches the sheet**, or every diff is explained |
 | 2 | Review queue, corrections → rules, optional AI step, `eval` | `eval` runs in CI on fixtures; AI off by default |
 | 3 | Card-payment matching, Due To/From report, annual summary | Q1–Q3 2026 cross-property items reproduced from real data |
 | 4 | Web product: Next.js review UI on a Go API + Postgres; quarterly close as a Temporal workflow (import → categorize → **wait for human review** → reconcile → export); public demo on AWS with generated fake data | A stranger can open the demo URL, review a fake quarter, and download the export; CI deploys on merge |
@@ -170,7 +174,9 @@ API are thin layers over the same core, so Phase 4 is new layers, not a rewrite.
 **Order matters:** Phases 1–3 ship first, and Q4 2026 is closed with the CLI before Phase 4
 starts. Phase 4 is outlined in `SPEC.md` but specced in detail only when Phase 3 is done.
 
-**Real-world milestone:** close Q4 2026 with the tool.
+**Real-world milestones:** first prove the tool on Q3 2026 by comparing it against the manual
+sheet. Then close Q4 2026 with the tool as the primary process, with the sheet only as the
+destination for the exported results.
 
 ## 12. Open questions for spec writing
 

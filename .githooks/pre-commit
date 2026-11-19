@@ -1,0 +1,75 @@
+#!/bin/sh
+# rentbook pre-commit guard: keeps real financial data out of this public repo.
+# See SPEC.md §14.1. Enable with `make hooks`. Never bypass it with --no-verify.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+fail=0
+
+err() {
+	echo "pre-commit: $*" >&2
+	fail=1
+}
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+# 1 + 2: blocked file types outside testdata/, and anything under private/.
+if [ -n "$staged" ]; then
+	printf '%s\n' "$staged" | {
+		bad=0
+		while IFS= read -r f; do
+			case "$f" in
+			private/*)
+				echo "pre-commit: blocked: $f is under private/" >&2
+				bad=1
+				continue
+				;;
+			esac
+			lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
+			case "$lower" in
+			*.csv | *.xls | *.xlsx | *.ods | *.ofx | *.qfx | *.pdf | *.db | *.sqlite)
+				case "/$f" in
+				*/testdata/*) ;;
+				*)
+					echo "pre-commit: blocked: $f (data file outside testdata/)" >&2
+					bad=1
+					;;
+				esac
+				;;
+			esac
+		done
+		exit "$bad"
+	} || fail=1
+fi
+
+# 3: secrets scan. Fails closed if gitleaks is missing.
+if command -v gitleaks >/dev/null 2>&1; then
+	if ! gitleaks git --pre-commit --staged --redact --no-banner --log-level warn "$root" >&2; then
+		err "gitleaks found a possible secret in staged changes"
+	fi
+else
+	err "gitleaks is not installed; refusing to commit (brew install gitleaks)"
+fi
+
+# 4: owner's private deny-list (names, account digits). Local only.
+denylist="$root/private/denylist.txt"
+if [ -f "$denylist" ] && [ -n "$staged" ]; then
+	added=$(
+		printf '%s\n' "$staged"
+		git diff --cached -U0 --no-color --diff-filter=ACMR | sed -n 's/^+//p' | grep -v '^++ ' || true
+	)
+	n=0
+	while IFS= read -r entry || [ -n "$entry" ]; do
+		n=$((n + 1))
+		case "$entry" in '' | '#'*) continue ;; esac
+		if printf '%s\n' "$added" | grep -qiF -- "$entry"; then
+			# Report the line number only, so the private term never lands in logs.
+			err "staged changes contain deny-list entry on line $n of private/denylist.txt"
+		fi
+	done <"$denylist"
+fi
+
+if [ "$fail" -ne 0 ]; then
+	echo "pre-commit: commit blocked (see SPEC.md §13)" >&2
+	exit 1
+fi

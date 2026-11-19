@@ -1,0 +1,63 @@
+# Example rentbook rules. ALL VALUES ARE FAKE (they match the generated fixtures).
+# The real rules live in private/rules.yaml, seeded from the owner's vendor map.
+# Format and precedence: SPEC.md §5.1–5.2. Longest match wins; file order never matters.
+#
+# Deliberately NOT covered (so eval has real review cases): ZEPHYR HOLDINGS (unknown
+# vendor), CHECK nnnn (paper checks).
+
+category_rules:
+  # Income
+  - { match: "ZELLE PAYMENT FROM", direction: in, category: Income }
+  - { match: "SPINCYCLE LAUNDRY", category: Income }
+  - { match: "DEPOSIT ID NUMBER", direction: in, category: Income }
+
+  # People paid by Zelle
+  - { match: "ZELLE PAYMENT TO SAM HELPER", category: Management }
+  - { match: "ZELLE PAYMENT TO BOB HANDY", category: Repair & Maintenance }
+
+  # Financing, insurance, tax
+  - { match: "FAKEBANK MORTGAGE", category: Mortgage Payment }
+  - { match: "FAKE MUTUAL INS", category: Insurance }
+  - match: "COUNTY TREASURER"
+    amount: { min: -10000.00, max: -1000.00 }
+    category: Property Tax
+
+  # Utilities and services
+  - { match: "CITY LIGHT & POWER", category: Utility }
+  - { match: "CITY WATER UTIL", category: Utility }
+  - { match: "GREENLEAF", category: Landscaping }
+  - { match: "SPARKLE CLEANING", category: Cleaning and Janitorial Services }
+  - { match: "ACE PLUMBING", category: Repair & Maintenance }
+  - { match: "ALARM SAFETY", category: Repair & Maintenance }
+  - { match: "HARDWARE DEPOT", category: Repair & Maintenance }
+
+  # Admin and supplies
+  - { match: "LEDGERLY", category: Admin }
+  - { match: "MONTHLY SERVICE FEE", category: Admin }
+  - { match: "CITY PARKING", category: Admin }
+  - { match: "SECRETARY OF STATE", category: Admin }
+  - { match: "RENTAL ADS", category: Marketing & Advertising }
+  - { match: "CORNER DELI", category: Meals Expense }
+  - { match: "AMAZON", category: Operating Supply }
+  - { match: "AMAZON PRIME", category: Admin }        # longer match beats "AMAZON"
+
+  # Deliberate tie for the rule_conflict fixture: both match 6 characters of
+  # "COSTCO WHSE", with different categories, so the row goes to review.
+  - { match: "COSTCO", category: Operating Supply }
+  - { regex: "COST.O", category: Meals Expense }
+
+  # Non-P&L
+  - { match: "PAYMENT TO CHASE CARD", account: sp-checking, category: Payment }
+  - { match: "PAYMENT THANK YOU", account: sp-card, category: Payment }
+  - { match: "ONLINE PAYMENT - THANK YOU", account: shared-card, category: Payment }
+  - { match: "AMERICAN EXPRESS", direction: out, category: Payment }
+  - { match: "ONLINE TRANSFER", category: Transfer }
+
+property_rules:
+  # One landscaping vendor bills both WW and FK on the shared card, told apart
+  # only by amount. Any other amount goes to review; it is never guessed.
+  - match: "GREENLEAF"
+    account: shared-card
+    by_amount:
+      "-150.00": WW
+      "-120.00": FK

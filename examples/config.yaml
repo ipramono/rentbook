@@ -1,0 +1,86 @@
+# Example rentbook config. ALL VALUES ARE FAKE.
+# The real config lives in private/config.yaml and is never committed.
+# See SPEC.md §2 and §4.1.
+
+entity:
+  code: DEMO
+  name: Demo Partnership
+
+properties:
+  - { code: SP, name: Property A }
+  - { code: WW, name: Property B }
+  - code: FK
+    name: Property C
+    scope: partial                 # main books kept by a property manager
+    scope_label: PM-managed
+
+accounts:
+  - id: sp-checking
+    type: checking
+    format: chase_checking
+    default_property: SP
+    source_label: Chase 0101
+    filename_globs: ["chase0101_*.csv"]
+
+  - id: sp-card
+    type: card
+    format: chase_card
+    default_property: SP
+    source_label: Ink 0202
+    filename_globs: ["chase0202_*.csv"]
+    payers: { SP: sp-checking }
+
+  - id: ww-checking
+    type: checking
+    format: chase_checking
+    default_property: WW
+    source_label: Chase 0404
+    filename_globs: ["chase0404_*.csv"]
+
+  - id: fk-checking
+    type: checking
+    format: chase_checking
+    default_property: FK
+    source_label: Chase 0909
+    filename_globs: ["chase0909_*.csv"]
+
+  - id: shared-card                # carries WW charges and FK's landscaping
+    type: card
+    format: amex
+    default_property: WW
+    source_label: Amex 00303
+    filename_globs: ["amex00303_*.csv"]
+    payers: { WW: ww-checking, FK: fk-checking }
+
+formats:
+  chase_checking:
+    columns:
+      date: Posting Date
+      description: Description
+      amount: Amount
+      type: Type?
+      balance: Balance?
+      check: Check or Slip #?
+    date_layouts: ["01/02/2006", "1/2/2006"]
+    sign: as_is                    # debits already negative
+
+  chase_card:
+    columns:
+      date: Transaction Date       # not Post Date; matches the sheet
+      description: Description
+      amount: Amount
+      type: Type?
+    date_layouts: ["01/02/2006"]
+    sign: as_is                    # charges negative
+
+  amex:
+    columns:
+      date: Date
+      description: Description
+      amount: Amount
+    drop: [Card Member]            # never stored
+    date_layouts: ["01/02/2006"]
+    sign: invert                   # export shows charges positive, payments negative
+
+ai:
+  enabled: false

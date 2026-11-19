@@ -1,0 +1,615 @@
+# rentbook — Specification
+
+Status: **draft for owner review** · Source: `BRIEF.md` + owner interview (2026-11-18)
+
+`BRIEF.md` records the original requirements. This document is the build contract. Where they
+differ, this document wins, and §15 lists every decision made during the interview.
+
+All account labels, amounts and names in this document are **placeholders**. Real values exist
+only in `private/`.
+
+---
+
+## 1. Goal and milestones
+
+A local Go CLI turns a quarter's raw bank/card CSV exports into reviewed, per-property books for
+one partnership with three properties. The owner reviews only what is new or uncertain.
+
+| Milestone | Meaning |
+|---|---|
+| **M1 — Q3 2026 shadow comparison** | Run the tool on the original Q3 2026 exports. Every difference from the hand-made SPQ3/WWQ3/FKQ3 tabs is either fixed (tool bug) or recorded (sheet mistake). |
+| **M2 — Q4 2026 close** | Q4 2026 is closed with the tool as the primary process. The sheet only receives pasted exports. |
+| M3 | Q1–Q2 2026 backtests (extra confidence, after M1). |
+
+## 2. Entities, properties, accounts
+
+Config-driven (`private/config.yaml`; a fake `examples/config.yaml` is in the repo). Adding a
+second entity later is config plus a new importer format, with no schema rewrite. AppFolio is
+**not** built or abstracted in v1.
+
+v1 shape (labels are placeholders):
+
+| Account id | Type | Format | Owner property | Notes |
+|---|---|---|---|---|
+| `sp-checking` | checking | chase_checking | SP | pays `sp-card` |
+| `sp-card` | card | chase_card | SP | paid only by `sp-checking` |
+| `ww-checking` | checking | chase_checking | WW | pays WW's share of `shared-card` |
+| `fk-checking` | checking | chase_checking | FK | pays FK's share of `shared-card` |
+| `shared-card` | card | amex | WW (default) | carries WW charges **and** FK charges (currently FK's monthly landscaping) |
+
+**FK's books are partial by design.** A property manager keeps FK's main books (rent and most
+operating costs), and those statements are out of v1. rentbook covers only FK's own checking
+account and FK's share of the shared card. The landscaping on the shared card starts in Q3
+2026. A quarter with no FK activity (as in 2026 Q2) is normal. Reports label FK's totals
+"partial (PM-managed)" so nobody mistakes them for a full P&L.
+
+Config per account: `id`, `type` (checking|card), `format`, `default_property`, `source_label`
+(the exact text written to the sheet's Source column, e.g. `"Chase 0001"`), `filename_globs`
+(hint for detecting the account from a file name), and for cards `payers` (property → the
+checking account that pays that property's share).
+
+```yaml
+# examples/config.yaml (fake)
+entity: { code: DEMO, name: "Demo Partnership" }
+properties:
+  - { code: SP, name: "Property A" }
+  - { code: WW, name: "Property B" }
+  - { code: FK, name: "Property C" }
+accounts:
+  - id: shared-card
+    type: card
+    format: amex
+    default_property: WW
+    source_label: "Amex 00001"
+    filename_globs: ["*amex*00001*.csv"]
+    payers: { WW: ww-checking, FK: fk-checking }
+  # ...
+```
+
+## 3. Domain model
+
+**Transaction** (one row from an export, after normalization):
+
+| Field | Notes |
+|---|---|
+| `key` | Dedupe key (§4.4). Stable identity used by decisions, compare and the DB. |
+| `account_id` | |
+| `date` | Transaction date (§4.3) |
+| `amount_cents` | int64. **Money out is negative.** Floats are never used for money. |
+| `description_raw` | Exactly as exported (used for Sheet export and compare) |
+| `description_norm` | Upper-cased, whitespace collapsed (used for matching) |
+| `property` | Exactly one. Who the income/expense economically belongs to. |
+| `category` | One of §3.1 |
+| `ignore` | Derived: `true` iff category is non-P&L (§3.1) |
+| `period` | Accounting month (`YYYY-MM`). Defaults to `date`'s month; overridable. |
+| `notes` | Generated + owner notes (§8.2) |
+| `provenance` | `rule:<id>` · `decision` · `ai` · `default` · `unresolved`, plus the rule/AI reason |
+| `review_status` | `ok` · `needs_review` (with reason codes) · `reviewed` |
+
+Exports also carry columns the tool never stores, such as Amex `Card Member`. They are dropped at
+parse time.
+
+### 3.1 Categories
+
+P&L: Admin, Capital Expenditure, Cleaning and Janitorial Services, Income, Insurance,
+Landscaping, Management, Marketing & Advertising, Meals Expense, Mortgage Payment, Operating
+Supply, Property Tax, Repair & Maintenance, Utility.
+
+Non-P&L (always `ignore = true`, excluded from totals, kept for reconciliation): **Payment**
+(card payment, both sides), **Transfer** (between accounts, including between properties), **Due
+To/From Other Properties** (only on generated mirror lines, §6.3).
+
+Mortgage interest/principal split and partner capital/escrow movements are out of v1. Mortgage
+Payment is booked as one amount.
+
+### 3.2 Periods and quarters
+
+- Calendar quarters: Q1 Jan–Mar, Q2 Apr–Jun, Q3 Jul–Sep, Q4 Oct–Dec. (The sheet's stale tab
+  labels, such as Q3 marked "Jun - Jul", are sheet mistakes.)
+- A row's quarter is the quarter of its `period`.
+- **Period override**: set during review (e.g. posted Jan 2026, "For Dec 2025"). The row
+  moves to that period. If that quarter is **closed** (`rentbook close 2025Q4`), the row is
+  booked there anyway, a re-export of the closed quarter includes it, and the current quarter's
+  report lists it under "posted late, belongs to 2025Q4" so the closed tab can be patched.
+
+## 4. Import
+
+### 4.1 Formats as config
+
+Each format is a column mapping plus parsing options. A new bank format should need only config:
+
+```yaml
+formats:
+  chase_checking:
+    columns: { date: "Posting Date", description: "Description", amount: "Amount",
+               balance: "Balance?", type: "Type?" }       # "?" = optional column
+    date_layouts: ["01/02/2006", "1/2/2006"]
+    sign: as_is                                         # debits already negative
+  chase_card:
+    columns: { date: "Transaction Date", description: "Description", amount: "Amount",
+               type: "Type?" }
+    date_layouts: ["01/02/2006"]
+    sign: as_is                                         # charges negative
+  amex:
+    columns: { date: "Date", description: "Description", amount: "Amount" }
+    drop: ["Card Member"]
+    date_layouts: ["01/02/2006"]
+    sign: invert                                        # export: charges +, payments −
+```
+
+- Columns are matched **by header name**, never by position. (Real Chase checking exports differ
+  in whether `Check or Slip #` is present.) Unknown extra columns are ignored, and a missing
+  required column is an error.
+- Chase card uses **Transaction Date**, not Post Date. This matches the existing sheet.
+- Amounts are parsed into cents. A value that doesn't parse is an error that names the file and
+  line. Malformed rows are never silently skipped.
+
+### 4.2 File → account
+
+`rentbook import [--account <id>] <files…>`. Without `--account`, the file name is matched
+against each account's `filename_globs`. Zero or multiple matches is an error. The detected
+header must match the account's configured format, or import refuses.
+
+### 4.3 Normalization
+
+Sign is applied (money out negative), the description is normalized for matching (raw is kept),
+and the date is parsed.
+
+### 4.4 Dedupe
+
+`key = sha256(account_id | date | amount_cents | description_norm | n)`, where `n` is the
+1-based occurrence of the `(account, date, amount, description_norm)` tuple **within that file**.
+Two genuinely identical charges on one day get `n=1` and `n=2` and both survive. Re-importing an
+overlapping export produces the same keys and adds nothing. Import reports: rows read, new,
+already present.
+
+Where a `Balance` column exists, import also checks that consecutive balances agree with the
+amounts and warns on gaps, which catch missing rows between exports.
+
+## 5. Categorization pipeline
+
+Runs after every import and on demand (`rentbook categorize`). For each transaction:
+
+1. **Decision**: a saved owner decision for this `key` beats everything.
+2. **Property**: account `default_property`, then property rules (§5.2).
+3. **Category**: category rules (§5.1).
+4. **AI suggestion** (Phase 2, off by default): only for rows still without a category (§5.4).
+5. **Review queue**: no category, AI confidence below threshold, rule conflict, property
+   ambiguous, or payment/transfer counterpart missing (§7).
+
+### 5.1 Rules file (`private/rules.yaml`; fake `examples/rules.yaml` in repo)
+
+Plain, hand-editable YAML, seeded from the owner's MO Map (~95 substring → category rows).
+
+```yaml
+category_rules:
+  - id: intuit                 # optional; auto-generated from match if absent
+    match: "INTUIT"            # case-insensitive substring of description_norm
+    category: Admin
+  - match: "ZELLE PAYMENT FROM"
+    direction: in              # in | out
+    category: Income
+  - regex: "ONLINE TRANSFER (TO|FROM) CHK"
+    category: Transfer
+  - match: "PAYMENT TO CHASE CARD"
+    account: sp-checking       # limit to account(s): string or list
+    category: Payment
+  - match: "COUNTY TREASURER"
+    amount: { min: -5000.00, max: -1000.00 }   # or exact: amount: -1234.56
+    category: Property Tax
+```
+
+Conditions: exactly one of `match` (substring) or `regex` (RE2, case-insensitive), plus
+optional `account`, `direction`, `amount` (exact or min/max, signed). All conditions must hold.
+
+**Precedence: longest match wins.** Among matching rules, the winner has the longest matched
+text (the literal for `match`, the matched span for `regex`). Ties go to the rule with more
+conditions. A remaining tie between rules with **different** categories sends the row to review
+with reason `rule_conflict`. File order never matters.
+
+`rentbook rules check` lints the file: invalid regex, unknown category/account, exact duplicate
+patterns with different categories (an error), and rules that matched nothing in the last N
+quarters (info).
+
+### 5.2 Property rules
+
+Same matcher as category rules, but they set `property`. Amount-split vendors use `by_amount`:
+
+```yaml
+property_rules:
+  - match: "PACIFIC PROPERTY"
+    account: shared-card
+    by_amount:                 # exact amounts → property
+      "-150.00": WW
+      "-120.00": FK
+    # any other amount → review (reason: property_ambiguous); never guessed
+```
+
+The same vendor on a different account (e.g. on `sp-card`) does not match this rule, so the
+row keeps that account's default property.
+
+### 5.3 Review (`rentbook review [--quarter 2026Q3]`)
+
+Line-based terminal prompts, one row at a time, with no TUI dependency. Each row shows the
+account, date, amount, description, the suggested property/category with provenance, and the
+review reasons. Single-key actions:
+
+- **a**ccept suggestion · **c**ategory (pick from list) · **p**roperty · **m** set period month ·
+  **n**ote · **s**kip · **q**uit (progress is saved after every row)
+
+After a correction, the tool **proposes a rule**. It cleans the description into a candidate
+substring (strips ACH noise such as `ORIG ID:`, `TRACE#:`, `EED:`, ref/confirmation codes and
+trailing digits) and adds `account`/`amount`/`direction` conditions when they are needed to
+avoid conflicts. The owner accepts, edits or declines. Accepted rules are appended to
+`private/rules.yaml` with a comment carrying the date. Declined means the correction is a
+one-row **decision** only.
+
+Decisions are stored in the DB, keyed by `key`. `rentbook decisions export` dumps them to YAML
+for backup.
+
+`rentbook review --all` also walks rows that are already categorized, for a full pass during
+the M1 comparison.
+
+### 5.4 AI suggestion (Phase 2, optional, off by default)
+
+- Enabled only by `ai.enabled: true` in config **and** `ANTHROPIC_API_KEY` in the environment.
+  Model, confidence threshold (default 0.9) and max rows per run come from config.
+- Sends only rows without a category. Each request contains the **redacted** description,
+  direction, an amount bucket (not the exact amount), account type (checking/card), the property
+  code, and the category list. It **never** sends account ids/labels, the account's last digits,
+  balances, or raw descriptions.
+- **Redaction** (`internal/redact`), applied before anything leaves the process:
+  1. Pattern replacements: the counterparty after `Zelle payment to/from` → `<PERSON>`; ACH
+     `IND NAME:` / `IND ID:` / `ORIG ID:` / `TRACE#:` values → tokens; digit runs ≥ 4 and
+     alphanumeric reference codes → `<REF>`.
+  2. **Deny-list guard**: if any entry from `private/denylist.txt` (partner, tenant and
+     owner names, account digits) is still present after step 1, the row is **not sent** and
+     goes to review.
+- The response is a category, a confidence from 0 to 1 and a reason of 140 characters or less.
+  At or above the threshold the category is applied with `provenance=ai` and listed in
+  `rentbook status`. Below the threshold the row goes to review with the suggestion pre-filled.
+- AI calls sit behind an interface (`Suggester`). Tests use a fake, and CI never calls the API.
+
+## 6. Cross-property money
+
+### 6.1 Principle
+
+`property` is the economic owner. The **payer** is the property whose money moved:
+
+- Checking row: the payer is the account's owner property.
+- Card charge: paid indirectly. The payer is whichever property's checking account makes the
+  payments covering it (§6.2).
+
+The Due To/From category is **never** assigned by rules or the owner. It is derived.
+
+### 6.2 Due To/From derivation (Phase 3)
+
+Entries, each `(date, owed_by, owed_to, amount, reason, item keys)`:
+
+1. **Checking pays another property's expense**: a checking row with `property ≠ account owner`
+   creates "`property` owes `owner` |amount|". It works the other way for income received into
+   another property's account.
+2. **Card shares**: for each card and property P, keep running totals since the start of the
+   data: `charges(P)` = P's charges on the card, `paid(P)` = payments to the card from P's
+   checking account(s).
+   - `paid(P) < charges(P)`: P's share is **unpaid card balance**. It's reported as "P: $X unpaid
+     on <card>", but it is **not** a due-to/from. This covers the normal lag where September
+     charges are paid in October.
+   - `paid(P) > charges(P)`: P covered someone else's share. The excess is allocated to the
+     other properties' **oldest unpaid charges** on that card, creating "Q owes P $X" entries
+     that list those charges. This covers SP checking paying WW's share, or WW paying the whole
+     shared card.
+   - An unpaid share older than `stale_unpaid_days` (default 60) is flagged in `status` and the
+     unreconciled report.
+   When each property pays its own share, this produces no due-to/from entries.
+3. **Settlement**: a `Transfer` between two properties' checking accounts reduces the balance
+   between them.
+
+The report shows, per property pair: the opening balance, new items (listed), settlements, and
+the closing balance, marked **settled** (0 within tolerance) or **open**.
+
+### 6.3 How it appears in the ledger export
+
+- The row appears in **its property's** ledger with its real category. Source is the paying
+  account's label, and Notes gets e.g. `Paid by SP (Chase 0001)`.
+- The **payer's** ledger gets a generated mirror line with the same date, description and
+  amount, category `Due To/From Other Properties`, `Ignore = TRUE`, and Notes `For WW:
+  Repair & Maintenance`. Mirror lines are flagged `generated` so `compare` can show them
+  separately.
+- Card charges on the shared card appear in the ledger of the property they belong to (WW or FK).
+
+## 7. Reconciliation (Phase 3)
+
+**Card payments**: every card-side `Payment` row must match exactly one checking-side
+`Payment` row with the same absolute amount, a date within ±5 days (configurable), and a
+checking account allowed to pay that card (`payers`). Matching is one-to-one, nearest date
+first. The result is a list of unmatched rows on either side, and of payments made from an
+account that isn't a designated payer (which also feeds §6.2).
+
+**Transfers**: `Transfer` rows between two configured accounts are paired the same way.
+Unpaired transfers are flagged.
+
+Unreconciled items appear in `rentbook status` and in the unreconciled report. They don't block
+export, but `rentbook close` warns.
+
+## 8. Outputs
+
+All outputs go to `private/out/<YYYYQn>/` (fixtures: `testdata/out/` in tests).
+
+### 8.1 Ledger CSV per property per quarter: `SP-2026Q3.ledger.csv`
+
+These are paste-ready rows only, starting at the sheet's first data row. Columns and formats
+match the existing tabs exactly, and are configurable as a "sheet profile":
+
+| Column | Format |
+|---|---|
+| Date | `MM/DD/YYYY` (the period-override row keeps its real date; Notes explains) |
+| Description | `description_raw` |
+| Amount | `-$1,234.56` / `$1,234.56` |
+| Ignore | `TRUE` / `FALSE` |
+| Notes | §8.2 |
+| Source | account `source_label` from config (normalized, so no "Chase0909" vs "Chase 0909") |
+| Category | category name |
+
+Rows are sorted by date, then account, then amount. No preamble and no totals block; the sheet's
+own formulas keep working. A property with no rows in a quarter still gets its ledger file
+(header only) and an all-zero totals file. That's not an error.
+
+Properties can carry `scope: partial` plus a label in config (FK: PM-managed). Totals and the
+annual summary then print that label next to the property.
+
+### 8.2 Notes content
+
+Joined with `; ` in this order: period override (`For Dec 2025 (posted 01/05/2026)`), then
+cross-property link (`Paid by SP (Chase 0001)`, `Transfer to SP`, `For WW: Utility`), then the
+owner's review note. There is no "NEW" marker.
+
+### 8.3 Other outputs
+
+- `…totals.csv`: per property, per quarter, P&L category → sum. Every category is listed, with 0
+  rather than blank.
+- `annual-<YYYY>.csv`: property × quarter × category plus row and column totals. It's generated
+  from the DB, so it has no formulas and can't hit `#REF!`.
+- `due-to-from.csv` and a terminal summary (§6.2).
+- `unreconciled.csv` (§7) and `late-items.csv` (§3.2).
+
+## 9. Shadow comparison (`rentbook compare`, Phase 1)
+
+**Input**: the owner downloads each hand-made tab (File → Download → CSV) into
+`private/sheet/2026Q3/{SP,WW,FK}.csv`. The parser finds the header row (the first row containing
+`Date`, `Description`, `Amount`), reads only the seven ledger columns, skips the preamble and the
+`J:K` totals block, and treats the tab name as the property. It also skips formula-only rows,
+meaning rows with no Date and no Amount, such as rows whose Category shows `NOT FOUND / ERROR`,
+so an empty tab reads as zero rows. No Google API and no credentials.
+
+**Row matching**: exact amount, then date within ±3 days, then the best description similarity
+(normalized token overlap). A tie that can't be broken is listed as `ambiguous`.
+
+**Report** (`private/backtest/2026Q3/compare.md` + `.csv`):
+
+- rows only in the tool · rows only in the sheet · ambiguous matches
+- matched rows that differ in **property** (tab), **category**, **amount**, **ignore**, or
+  **period**
+- category totals per property, tool vs. sheet, with the delta
+- generated mirror lines (§6.3) and source-label normalization differences reported separately,
+  not as diffs
+
+**Explanations**: `private/backtest/2026Q3/explanations.yaml` maps a diff id to
+`tool_bug` / `sheet_mistake` / `accepted` plus a note. `compare` shows which diffs are still
+unexplained. **M1 is done when there are zero unexplained diffs** and every `tool_bug` is fixed.
+
+## 10. CLI surface
+
+```
+rentbook init                          create private/ skeleton + DB from examples
+rentbook import [--account id] FILES   import + categorize
+rentbook categorize [--quarter Q]      re-run pipeline (after rule edits)
+rentbook review [--quarter Q] [--all]  line-prompt review
+rentbook status [--quarter Q]          counts: new, needs review (by reason), ai-applied, unreconciled
+rentbook rules check                   lint rules
+rentbook export --quarter Q            ledger + totals CSVs
+rentbook reconcile --quarter Q         card payments, transfers, due-to/from   (Phase 3)
+rentbook report annual --year Y        annual summary                          (Phase 3)
+rentbook close --quarter Q             mark closed; warn on open items
+rentbook compare --quarter Q           shadow comparison vs. sheet CSVs
+rentbook eval [--fixtures dir]         accuracy vs. golden labels              (Phase 2)
+rentbook fixtures gen --seed N --out D fake CSVs + golden labels
+rentbook decisions export              decisions → YAML
+```
+
+Global flags: `--config` (default `private/config.yaml`) and `--db` (default
+`private/rentbook.db`). The tool refuses to run against `private/` paths when
+`RENTBOOK_DEMO=1`, as a guard for Phase 4.
+
+## 11. Architecture
+
+```
+cmd/rentbook/          main: wires config, store, core, CLI
+internal/cli/          flag parsing, prompts, printing        (thin)
+internal/core/         domain types, Money, Period, Category
+internal/importer/     format-config-driven CSV parsing, normalization, dedupe keys
+internal/rules/        rule loading, matching, precedence, lint, rule proposal
+internal/categorize/   pipeline (§5) over a Store
+internal/reconcile/    payment matching, transfers, due-to/from
+internal/report/       ledger/totals/annual/due-to-from builders
+internal/sheet/        sheet profile: export formatting, tab-CSV parsing, compare
+internal/redact/       redaction + deny-list guard
+internal/ai/           Suggester interface + Anthropic implementation
+internal/store/        Store interface (+ in-memory fake for tests)
+internal/store/sqlite/ SQLite implementation, embedded migrations
+internal/fixtures/     deterministic fake data + golden labels
+```
+
+**Dependency rule (enforced by a test that inspects `go list -deps`)**: `core`, `importer`,
+`rules`, `categorize`, `reconcile`, `report`, `sheet` and `redact` must not import `cli`,
+`store/sqlite`, `ai`'s Anthropic implementation, `net/http`, or any database driver. They get
+storage and AI only through interfaces. The CLI now, and the HTTP API in Phase 4, are thin
+layers over these packages.
+
+**Storage**: the `Store` interface covers transactions, import batches, decisions, closed
+quarters and reconciliation links. It's implemented with SQLite via a pure-Go driver
+(`modernc.org/sqlite`, no cgo). Migrations are plain SQL embedded with `embed`. Postgres comes
+in Phase 4 behind the same interface.
+
+**Dependencies (complete list for Phases 1–3)**: Go standard library, `modernc.org/sqlite`,
+`gopkg.in/yaml.v3`, `github.com/anthropics/anthropic-sdk-go`. The CLI uses stdlib `flag` with
+subcommand dispatch. Any other dependency needs owner approval.
+
+## 12. Fixtures, golden labels, eval
+
+`rentbook fixtures gen --seed 1` deterministically writes fake CSVs for the five fake accounts in
+`examples/config.yaml`, covering Q1–Q3 2026, in the three real header formats (including the Chase
+checking variant without `Check or Slip #`). It also writes `golden.csv`, keyed by
+**`file:line`** (not the dedupe key, so labels don't depend on importer internals). Each row
+has: `txn_id` (the same for a transaction that appears in two overlapping exports, which lets
+`eval` check dedupe), property, category, ignore, period, expected_review + reason,
+`via_decision`, `phase` (earliest phase expected to get the row right), and the hard-case tag.
+The importer records each row's source file and line, and `eval` joins on that. The generator
+also writes `decisions.yaml`, the owner review answers (period override, one-off property
+reassignment) that `eval` replays, since no rule can know them. Generated output is committed under
+`testdata/fixtures/`, and a test checks that regeneration is byte-identical.
+
+**Golden labels come from the generator, never from rules.** The generator decides each row's
+true property and category when it creates the row. `examples/rules.yaml` is written
+independently and deliberately leaves some vendors uncovered, so the expected-review cases are
+real and `eval` measures the rules instead of repeating them.
+
+Volume is realistic: roughly 20–80 rows per account per quarter, Q1–Q3 2026. Phase 3 adds
+`golden-crossprop.csv` with the expected due-to/from, unpaid-share and payment-match results
+for the same data.
+
+The required hard cases, each with at least one golden row:
+
+- one vendor on the shared card split WW/FK by exact amount, plus one unknown amount (→ review)
+- the same vendor on `sp-card` (→ SP, unaffected by the split rule)
+- a period override across a closed quarter
+- a cross-property expense paid from another property's checking account
+- a card payment from a non-designated payer
+- shared-card payments from both payers, including a short payment
+- card charges at quarter end paid next quarter (→ unpaid, no due-to/from) and one payer
+  covering the whole shared card (→ due-to/from listing the covered charges)
+- overlapping exports across quarter boundaries (re-import adds 0)
+- two genuinely identical same-day charges (both kept)
+- long noisy ACH descriptions, and Zelle in/out with fake person names
+- an unknown vendor (→ review)
+- a rule-precedence case where a longer match overrides a shorter one, plus a conflicting tie
+- Amex sign inversion, plus mixed padded/unpadded checking dates
+- a property with zero rows in one quarter (header-only ledger, zero totals)
+
+Fake names, account digits and amounts come from fixed fake lists. They must never resemble real
+data.
+
+`rentbook eval` reports property accuracy, category accuracy (on rows not expected in review),
+review-queue rate, and the false-confident rate (rows auto-categorized wrongly). CI fails if
+property or category accuracy on fixtures is < 100% or the false-confident rate is > 0 with AI off.
+
+## 13. Privacy and guardrails (hard rules)
+
+- Public repo. **No real financial data, ever**: no real CSVs, account digits, tenant/partner
+  names, real amounts, or property names/addresses. This also applies to tests, fixtures, docs,
+  commit messages, issues and PR text.
+- `private/` is gitignored and holds real exports, sheet CSVs, `config.yaml`, `rules.yaml`,
+  `denylist.txt`, the DB, `out/` and `backtest/`.
+- **Pre-commit hook** (`.githooks/pre-commit`, enabled by `make hooks` →
+  `git config core.hooksPath .githooks`):
+  see §14.1 for the exact checks. It fails closed if `gitleaks` is missing.
+- CI runs `go test ./...`, `go vet`, `golangci-lint`, `gitleaks` over the full history, the
+  dependency-rule test, and `rentbook eval` on fixtures.
+- API keys come only from environment variables. Config never holds secrets.
+- The Phase 4 demo only ever holds generated fake data.
+
+## 14. Phases and exit criteria
+
+| Phase | Delivers | Done when |
+|---|---|---|
+| 0 | Repo skeleton, guardrails, CI, fixture generator + golden labels (§14.1) | See §14.1 exit criteria |
+| 1 | Importer (3 formats, header-name mapping, dedupe), rules (§5.1–5.2), categorize, decisions, minimal `review`, `export`, `compare`, `rules check`, MO Map → `rules.yaml` seeding | Fixtures match golden labels; **M1: Q3 2026 comparison has zero unexplained diffs** |
+| 2 | Full review UX with rule proposal, AI suggester + redaction, `eval` in CI, `status` | `eval` runs in CI; AI off by default; redaction tests cover every pattern and the deny-list guard |
+| 3 | Payment matching, transfers, due-to/from, annual summary, `close`, late items | Q1–Q3 2026 cross-property items reproduced from real data; **M2: Q4 2026 closed with the tool** |
+| 4 | Web product (outline only, §16) | Specced after Phase 3 |
+
+Phase 1 needs a minimal review, enough to resolve Q3 rows; the full review flow is Phase 2.
+
+### 14.1 Phase 0 in detail
+
+**Repo basics**
+- `go.mod` with module path `github.com/ipramono/rentbook` and Go pinned to the
+  latest stable release when Phase 0 starts (same version in `go.mod` and CI).
+- MIT `LICENSE`. A short `README.md` covering what the tool is, the no-real-data rule, and `make hooks`.
+- `.gitignore`: `private/`, build output, and `*.db`, `*.sqlite`, `*.csv`, `*.xls*`, `*.ods`,
+  `*.ofx`, `*.qfx`, `*.pdf`, with `testdata/**` re-included.
+- `examples/config.yaml` and `examples/rules.yaml` (fake), plus `examples/denylist.txt`
+  documenting the format with fake entries.
+
+**Binary**: `rentbook version` and `rentbook fixtures gen` only. Config loading covers just what
+the generator needs (entity, properties, accounts, formats). Full validation is Phase 1.
+
+**Fixture generator**: as §12, with every hard case present in the data. Golden labels cover
+property, category, ignore, period and expected_review; cross-property goldens come in Phase 3.
+
+**Pre-commit hook** (`.githooks/pre-commit`, POSIX `sh`, no dependencies except `gitleaks`):
+1. Blocks staged files with `.csv .xls .xlsx .ods .ofx .qfx .pdf .db .sqlite` outside
+   `testdata/`.
+2. Blocks any staged path under `private/`.
+3. Runs `gitleaks protect --staged`. **If `gitleaks` is missing, the hook fails** with install
+   instructions (`brew install gitleaks`). It never skips silently.
+4. If `private/denylist.txt` exists, blocks staged additions that contain any entry
+   (case-insensitive). This check is local only, because CI has no `private/`.
+
+**Hook test** (`scripts/test-hook.sh`, run by `make test-hook` and in CI): it creates a temporary
+repo, installs the hook, and asserts that each of these is **rejected**: a CSV outside
+`testdata/`, a PDF, a file under `private/`, a fake API key, and a deny-listed word from a
+temporary deny-list. It also asserts that a CSV inside `testdata/` and a normal `.go` file are
+**accepted**.
+
+**CI** (`.github/workflows/ci.yml`, Ubuntu, pinned action and tool versions, on push and PR):
+`go vet` · `go test ./...` · `golangci-lint` · `gitleaks detect` over the full history ·
+`make test-hook` · regenerate fixtures and `git diff --exit-code testdata/` · the dependency-rule
+test (it passes trivially until the core packages exist). `eval` is added in Phase 2.
+
+**Makefile**: `hooks`, `test`, `lint`, `test-hook`, `fixtures`, `check`. `check` runs everything
+CI runs that works locally, and it includes `eval` only from Phase 2.
+
+**GitHub** (after the first push, with owner confirmation): branch protection on `main` requiring
+CI to pass, with no direct pushes.
+
+**Exit criteria**
+- CI is green on a PR.
+- `make test-hook` passes locally (macOS) and in CI.
+- `make fixtures` is byte-identical on rerun.
+- `golden.csv` contains at least one row for every hard case in §12.
+- `make check` passes on the owner's machine with `gitleaks` installed.
+
+## 15. Decisions from the owner interview (2026-11-18)
+
+| Topic | Decision |
+|---|---|
+| Rule precedence | Longest match; then more conditions; a remaining conflicting tie → review |
+| Rule format | substring or regex, plus optional account, direction, amount exact/range |
+| Quarter date | Calendar quarters by transaction date (Chase card: Transaction Date) |
+| Late items | Booked in the override period; flagged if that quarter is closed |
+| Cross-property carriers | Known: shared card (WW+FK) and cards paid from another property's checking. One-offs possible anywhere, so review can reassign property. Q3 will confirm. |
+| Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
+| Due To/From | Derived in the report; mirror line in the payer's export |
+| Card timing | Running totals per property per card. Underpaid = unpaid balance (not a debt); overpaid = covered another property's oldest unpaid charges. Stale unpaid > 60 days flagged. |
+| Review UX | Line prompts; rule proposals the owner confirms |
+| Dedupe | Hash + in-file occurrence count; balance continuity check |
+| File → account | `--account` or filename globs; header must match format |
+| Amex sign | Export has charges +, payments −, so inverted on import (confirmed from the sheet) |
+| Ignore | Every non-P&L category → `TRUE` (the sheet's `FALSE` on transfers is a sheet inconsistency) |
+| Notes | Owner notes, cross-property links, period overrides; no NEW marker |
+| Export | Paste-ready rows only; Source labels normalized from config |
+| Compare input | Tab CSV downloads into `private/sheet/` |
+| Compare matching | Amount exact, date ±3 days, then description similarity *(default chosen by Claude; owner did not answer)* |
+| AI redaction | Patterns + deny-list guard; minimal fields sent |
+| Decisions storage | SQLite, exportable to YAML |
+| Phase 4 | Deferred; open items listed only |
+| FK scope | A property manager keeps FK's main books (out of v1). rentbook covers FK checking + FK's shared-card share (landscaping from Q3 2026). Empty quarters are normal (2026 Q2), and FK totals are labelled partial. |
+
+## 16. Open items
+
+- **Phase 4** (outline): Go HTTP API and Postgres `Store` over the same core; Next.js +
+  TypeScript review UI; quarterly close as a Temporal workflow (import → categorize → wait for
+  human review → reconcile → export); public AWS demo with generated fake data; CI deploys on
+  merge. **To decide after Phase 3:** AWS hosting service, Temporal Cloud vs. self-hosted, demo
+  data reset, demo login.

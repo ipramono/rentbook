@@ -1,1 +1,25 @@
+# Real books live only on the owner's machine. See SPEC.md §13.
 private/
+
+# Financial data / database files: allowed only under testdata/ (fake, generated).
+*.csv
+*.xls
+*.xlsx
+*.ods
+*.ofx
+*.qfx
+*.pdf
+*.db
+*.sqlite
+*.sqlite-*
+!**/testdata/**
+
+# Build output
+/bin/
+/dist/
+/rentbook
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
