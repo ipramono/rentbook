@@ -4,25 +4,42 @@
 set -eu
 
 root=$(git rev-parse --show-toplevel)
-denylist="$root/private/denylist.txt"
-[ -f "$denylist" ] || exit 0
+[ -d "$root/private" ] || exit 0
+
+# deny_entries: print "<file>:<line>:<entry>" for every active deny-list entry
+# (denylist.txt + generated denylist.auto.txt, minus denylist.allow.txt).
+deny_entries() {
+	dir="$root/private"
+	for f in denylist.txt denylist.auto.txt; do
+		[ -f "$dir/$f" ] || continue
+		n=0
+		while IFS= read -r entry || [ -n "$entry" ]; do
+			n=$((n + 1))
+			entry=$(printf '%s' "$entry" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+			case "$entry" in '' | '#'*) continue ;; esac
+			if [ -f "$dir/denylist.allow.txt" ] && grep -v '^[[:space:]]*#' "$dir/denylist.allow.txt" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -qixF -- "$entry"; then
+				continue
+			fi
+			printf 'private/%s:%s:%s\n' "$f" "$n" "$entry"
+		done <"$dir/$f"
+	done
+}
 
 # Ignore git's comment lines (the template and the verbose diff below them).
-msg=$(sed -e '/^# ------------------------ >8 ------------------------$/,$d' -e '/^#/d' "$1")
+msg=$(sed -e '/^# ------------------------ >8 ------------------------$/,$d' -e '/^#/d' "$1" | tr -s ' \t' '  ')
 
-fail=0
-n=0
-while IFS= read -r entry || [ -n "$entry" ]; do
-	n=$((n + 1))
-	case "$entry" in '' | '#'*) continue ;; esac
-	if printf '%s\n' "$msg" | tr -s ' \t' '  ' | grep -qiF -- "$(printf '%s' "$entry" | tr -s ' \t' '  ')"; then
-		# Report the line number only, so the private term never lands in logs.
-		echo "commit-msg: message contains deny-list entry on line $n of private/denylist.txt" >&2
-		fail=1
+hits=$(deny_entries | while IFS= read -r rec; do
+	entry=${rec#*:*:}
+	if printf '%s\n' "$msg" | grep -qiF -- "$(printf '%s' "$entry" | tr -s ' \t' '  ')"; then
+		echo "${rec%:"$entry"}"
 	fi
-done <"$denylist"
+done)
 
-if [ "$fail" -ne 0 ]; then
+if [ -n "$hits" ]; then
+	# Report file and line only, so the private term never lands in logs.
+	printf '%s\n' "$hits" | while IFS= read -r h; do
+		echo "commit-msg: message contains the deny-list entry at $h" >&2
+	done
 	echo "commit-msg: commit blocked (see SPEC.md §13)" >&2
 	exit 1
 fi

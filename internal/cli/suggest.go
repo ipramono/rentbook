@@ -6,16 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/ipramono/rentbook/internal/ai"
 	"github.com/ipramono/rentbook/internal/ai/anthropic"
 	"github.com/ipramono/rentbook/internal/categorize"
 	"github.com/ipramono/rentbook/internal/core"
-	"github.com/ipramono/rentbook/internal/redact"
 )
-
-const defaultDenylist = "private/denylist.txt"
 
 // newSuggester is swapped in tests so they never call the real API.
 var newSuggester = func(model string, fallbacks bool) ai.Suggester { return anthropic.New(model, fallbacks) }
@@ -27,7 +23,7 @@ func runSuggest(args []string, stdout, stderr io.Writer) error {
 	quarter := fs.String("quarter", "", "only rows in this quarter, e.g. 2026Q3 (default: all)")
 	maxRows := fs.Int("max", 0, "maximum rows to send this run (default: ai.max_rows, 50)")
 	dryRun := fs.Bool("dry-run", false, "print the exact redacted requests; send nothing")
-	denyPath := fs.String("denylist", defaultDenylist, "private deny-list (required)")
+	denyDir := fs.String("denylist-dir", "private", "directory with denylist.txt (required), denylist.auto.txt and denylist.allow.txt")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -40,17 +36,12 @@ func runSuggest(args []string, stdout, stderr io.Writer) error {
 	if !c.cfg.AI.Enabled && !*dryRun {
 		return errors.New("the AI step is off: set `ai: { enabled: true }` in the config to use it (try --dry-run first)")
 	}
-	f, err := os.Open(*denyPath)
-	if err != nil {
-		return fmt.Errorf("refusing to run without a deny-list (%w); create %s from examples/denylist.txt", err, *denyPath)
-	}
-	deny, err := redact.ParseDenyList(f)
-	_ = f.Close()
+	deny, err := loadDenyLists(*denyDir)
 	if err != nil {
 		return err
 	}
 	if deny.Len() == 0 {
-		fmt.Fprintf(stderr, "warning: %s has no entries; only pattern redaction protects names\n", *denyPath)
+		fmt.Fprintf(stderr, "warning: the deny-lists in %s have no entries; only pattern redaction protects names\n", *denyDir)
 	}
 	opt := ai.Options{MaxRows: c.cfg.AI.MaxRowsOrDefault(), DryRun: *dryRun}
 	if *maxRows > 0 {

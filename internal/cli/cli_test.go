@@ -362,8 +362,9 @@ func TestSuggest(t *testing.T) {
 	cfgOn := filepath.Join(dir, "config.yaml")
 	orig, _ := os.ReadFile("../../examples/config.yaml")
 	_ = os.WriteFile(cfgOn, []byte(strings.Replace(string(orig), "ai:\n  enabled: false", "ai:\n  enabled: true", 1)), 0o600)
-	deny := filepath.Join(dir, "denylist.txt")
-	_ = os.WriteFile(deny, []byte("Zanzibar Fakename\n"), 0o600)
+	denyDir := filepath.Join(dir, "priv")
+	_ = os.MkdirAll(denyDir, 0o700)
+	_ = os.WriteFile(filepath.Join(denyDir, "denylist.txt"), []byte("Zanzibar Fakename\n"), 0o600)
 
 	f := &fakeSuggester{}
 	old := newSuggester
@@ -382,25 +383,72 @@ func TestSuggest(t *testing.T) {
 		t.Fatal(errs)
 	}
 	// Off by default: refused without --dry-run.
-	if code, _, errs := run("../../examples/config.yaml", "suggest", "--denylist", deny); code != 1 || !strings.Contains(errs, "AI step is off") {
+	if code, _, errs := run("../../examples/config.yaml", "suggest", "--denylist-dir", denyDir); code != 1 || !strings.Contains(errs, "AI step is off") {
 		t.Errorf("should refuse when disabled: %d %s", code, errs)
 	}
 	// Dry run works while disabled and sends nothing.
-	code, out, _ := run("../../examples/config.yaml", "suggest", "--dry-run", "--denylist", deny)
+	code, out, _ := run("../../examples/config.yaml", "suggest", "--dry-run", "--denylist-dir", denyDir)
 	if code != 0 || f.calls != 0 || !strings.Contains(out, `"description":"ZEPHYR HOLDINGS <NUM>"`) || !strings.Contains(out, `"description":"CHECK <NUM>"`) {
 		t.Errorf("dry run: %d calls=%d\n%s", code, f.calls, out)
 	}
 	// Missing deny-list: refused even when enabled.
-	if code, _, errs := run(cfgOn, "suggest", "--denylist", filepath.Join(dir, "nope.txt")); code != 1 || !strings.Contains(errs, "refusing to run without a deny-list") {
+	if code, _, errs := run(cfgOn, "suggest", "--denylist-dir", filepath.Join(dir, "nope")); code != 1 || !strings.Contains(errs, "refusing to run without a deny-list") {
 		t.Errorf("missing deny-list: %d %s", code, errs)
 	}
 	// Enabled: two no-rule rows (unknown vendor, paper check) go to the fake and get applied.
-	code, out, errs := run(cfgOn, "suggest", "--denylist", deny)
+	code, out, errs := run(cfgOn, "suggest", "--denylist-dir", denyDir)
 	if code != 0 || f.calls != 2 || !strings.Contains(out, "2 applied by AI") {
 		t.Errorf("suggest: %d calls=%d\n%s\n%s", code, f.calls, out, errs)
 	}
 	_, out, _ = run(cfgOn, "status", "--quarter", "2026Q3")
 	if !strings.Contains(out, "AI-categorized:      1") {
 		t.Errorf("status should count AI rows:\n%s", out)
+	}
+}
+
+func TestAutoDenylist(t *testing.T) {
+	dir := t.TempDir()
+	priv := filepath.Join(dir, "priv")
+	_ = os.MkdirAll(priv, 0o700)
+	_ = os.WriteFile(filepath.Join(priv, "denylist.txt"), []byte("Jane Roe\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(priv, "denylist.allow.txt"), []byte("Property A\n"), 0o600)
+	common := []string{"--config", "../../examples/config.yaml", "--rules", "../../examples/rules.yaml", "--db", filepath.Join(dir, "r.db")}
+	run := func(args ...string) string {
+		var out, errb bytes.Buffer
+		full := append(append([]string{args[0]}, common...), args[1:]...)
+		if code := Run(full, nil, &out, &errb); code != 0 {
+			t.Fatalf("%v: %s", args, errb.String())
+		}
+		return out.String()
+	}
+	// SP's checking first: its people (and the partnership) become entries.
+	sp, _ := filepath.Glob("../../testdata/fixtures/exports/chase0101_*.csv")
+	out := run(append([]string{"import", "--denylist-dir", priv}, sp...)...)
+	if !strings.Contains(out, "automatic entries") || strings.Contains(out, "(0 new)") {
+		t.Fatalf("first import should add entries:\n%s", out)
+	}
+	auto, _ := os.ReadFile(filepath.Join(priv, "denylist.auto.txt"))
+	a := string(auto)
+	for _, want := range []string{"JOHN DOE", "SAM HELPER", "DEMO PARTNERSHIP", "0101", "# --- zelle counterparty"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("auto list missing %q:\n%s", want, a)
+		}
+	}
+	for _, not := range []string{"JANE ROE", "PROPERTY A"} { // in the manual list / allowed
+		if strings.Contains(a, "\n"+not+"\n") {
+			t.Errorf("auto list should not repeat %q", not)
+		}
+	}
+	// Re-importing the same data adds nothing new.
+	if out := run(append([]string{"import", "--denylist-dir", priv}, sp...)...); !strings.Contains(out, "(0 new)") {
+		t.Errorf("re-import should add 0 new entries:\n%s", out)
+	}
+	// The other accounts bring new people (WW's tenants, the handyman): added automatically.
+	rest, _ := filepath.Glob("../../testdata/fixtures/exports/chase0[49]0[49]_*.csv")
+	if out := run(append([]string{"import", "--denylist-dir", priv}, rest...)...); strings.Contains(out, "(0 new)") {
+		t.Errorf("new people should be added automatically:\n%s", out)
+	}
+	if out := run("denylist", "--dir", priv); !strings.Contains(out, "BOB HANDY") || !strings.Contains(out, "(0 new)") {
+		t.Errorf("denylist command:\n%s", out)
 	}
 }

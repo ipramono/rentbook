@@ -183,8 +183,8 @@ Plain, hand-editable YAML, seeded from the owner's MO Map (~95 substring → cat
 
 ```yaml
 category_rules:
-  - id: intuit                 # optional; auto-generated from match if absent
-    match: "INTUIT"            # case-insensitive substring of description_norm
+  - id: ledgerly                 # optional; auto-generated from match if absent
+    match: "LEDGERLY"            # case-insensitive substring of description_norm
     category: Admin
   - match: "ZELLE PAYMENT FROM"
     direction: in              # in | out
@@ -217,7 +217,7 @@ Same matcher as category rules, but they set `property`. Amount-split vendors us
 
 ```yaml
 property_rules:
-  - match: "PACIFIC PROPERTY"
+  - match: "GREENLEAF"
     account: shared-card
     by_amount:                 # amount → property
       "-150.00": WW
@@ -551,7 +551,16 @@ property or category accuracy on fixtures is < 100% or the false-confident rate 
 - **Pre-commit hook** (`.githooks/pre-commit`, enabled by `make hooks` →
   `git config core.hooksPath .githooks`):
   see §14.1 for the exact checks. It fails closed if `gitleaks` is missing. A `commit-msg`
-  hook applies the same private deny-list to commit messages. PR descriptions and issues
+  hook applies the same private deny-lists to commit messages.
+- **Deny-lists** (all in `private/`, all read by both hooks and the AI step):
+  `denylist.txt` is kept by the owner for what isn't in the data (addresses, partners, new
+  tenants). `denylist.auto.txt` is **regenerated on every import** from config (partnership,
+  property names, account digits) and transactions (Zelle counterparties that are people, with
+  reference codes stripped; ACH `IND NAME` values, cut at numbers; account numbers referenced
+  in descriptions such as `CHK ...1234` or `ending in 1234`). Entries already covered by the
+  owner's list, or containing a shorter generated entry, are left out. `denylist.allow.txt`
+  holds the owner's exceptions. Each import reports `N automatic entries (k new)`, and
+  `rentbook denylist` shows the generated list. PR descriptions and issues
   can't be hooked; whoever writes them checks them against the deny-list first.
 - CI runs `go test ./...`, `go vet`, `golangci-lint`, `gitleaks` over the full history, the
   dependency-rule test, and `rentbook eval` on fixtures.

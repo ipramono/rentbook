@@ -160,9 +160,12 @@ func Run(ctx context.Context, cfg *config.Config, st store.Store, s Suggester, d
 		if err != nil {
 			return r, err
 		}
-		if n, hit := deny.Hit(payload); hit {
+		if file, n, hit := deny.HitWhere(payload); hit {
 			r.Blocked++
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: not sent, still contains the deny-list entry on line %d of private/denylist.txt after redaction", t.Date.Format("01/02/2006"), n))
+			if file == "" {
+				file = "the deny-list"
+			}
+			r.Errors = append(r.Errors, fmt.Sprintf("%s: not sent, still contains the entry on line %d of %s after redaction", t.Date.Format("01/02/2006"), n, file))
 			continue
 		}
 		if opt.DryRun {

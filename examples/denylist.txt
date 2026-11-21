@@ -6,8 +6,10 @@
 # sent to the AI step: partner, owner and tenant names, account numbers and their
 # last digits, property street names.
 #
-# Used by .githooks/pre-commit (blocks staged changes) and, from Phase 2, by the
-# AI redaction guard (refuses to send a row).
+# Used by the git hooks (block staged changes and commit messages) and by the AI
+# redaction guard (refuses to send a row). rentbook also generates
+# private/denylist.auto.txt from your data on every import; this file is for what
+# the data doesn't show. Put exceptions in private/denylist.allow.txt.
 
 Zanzibar Fakename
 Quentin Placeholder

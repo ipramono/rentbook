@@ -6,6 +6,25 @@ set -eu
 root=$(git rev-parse --show-toplevel)
 fail=0
 
+# deny_entries: print "<file>:<line>:<entry>" for every active deny-list entry
+# (denylist.txt + generated denylist.auto.txt, minus denylist.allow.txt).
+deny_entries() {
+	dir="$root/private"
+	for f in denylist.txt denylist.auto.txt; do
+		[ -f "$dir/$f" ] || continue
+		n=0
+		while IFS= read -r entry || [ -n "$entry" ]; do
+			n=$((n + 1))
+			entry=$(printf '%s' "$entry" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+			case "$entry" in '' | '#'*) continue ;; esac
+			if [ -f "$dir/denylist.allow.txt" ] && grep -v '^[[:space:]]*#' "$dir/denylist.allow.txt" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -qixF -- "$entry"; then
+				continue
+			fi
+			printf 'private/%s:%s:%s\n' "$f" "$n" "$entry"
+		done <"$dir/$f"
+	done
+}
+
 err() {
 	echo "pre-commit: $*" >&2
 	fail=1
@@ -51,22 +70,26 @@ else
 	err "gitleaks is not installed; refusing to commit (brew install gitleaks)"
 fi
 
-# 4: owner's private deny-list (names, account digits). Local only.
-denylist="$root/private/denylist.txt"
-if [ -f "$denylist" ] && [ -n "$staged" ]; then
+# 4: owner's private deny-lists (names, account digits). Local only.
+if [ -n "$staged" ] && [ -d "$root/private" ]; then
 	added=$(
 		printf '%s\n' "$staged"
 		git diff --cached -U0 --no-color --diff-filter=ACMR | sed -n 's/^+//p' | grep -v '^++ ' || true
 	)
-	n=0
-	while IFS= read -r entry || [ -n "$entry" ]; do
-		n=$((n + 1))
-		case "$entry" in '' | '#'*) continue ;; esac
-		if printf '%s\n' "$added" | grep -qiF -- "$entry"; then
-			# Report the line number only, so the private term never lands in logs.
-			err "staged changes contain deny-list entry on line $n of private/denylist.txt"
+	added=$(printf '%s\n' "$added" | tr -s ' \t' '  ')
+	hits=$(deny_entries | while IFS= read -r rec; do
+		entry=${rec#*:*:}
+		if printf '%s\n' "$added" | grep -qiF -- "$(printf '%s' "$entry" | tr -s ' \t' '  ')"; then
+			echo "${rec%:"$entry"}"
 		fi
-	done <"$denylist"
+	done)
+	if [ -n "$hits" ]; then
+		# Report file and line only, so the private term never lands in logs.
+		printf '%s\n' "$hits" | while IFS= read -r h; do
+			echo "pre-commit: staged changes contain the deny-list entry at $h" >&2
+		done
+		fail=1
+	fi
 fi
 
 if [ "$fail" -ne 0 ]; then

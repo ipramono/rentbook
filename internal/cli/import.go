@@ -27,6 +27,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	cfgPath := fs.String("config", defaultConfig, "config file")
 	dbPath := fs.String("db", defaultDB, "database file")
 	rulesPath := fs.String("rules", defaultRules, "rules file; categorize after import if it exists")
+	denyDir := fs.String("denylist-dir", "private", "where the deny-list files live; the automatic list is refreshed if this directory exists")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -71,6 +72,13 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	if failed < len(files) {
 		if err := categorizeIfRules(ctx, cfg, st, *rulesPath, stdout); err != nil {
 			return err
+		}
+		if info, err := os.Stat(*denyDir); err == nil && info.IsDir() {
+			added, total, err := updateAutoDenylist(ctx, cfg, st, *denyDir)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "deny-list: %d automatic entries (%d new); see `rentbook denylist`\n", total, len(added))
 		}
 	}
 	if failed > 0 {

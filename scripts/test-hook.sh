@@ -23,6 +23,8 @@ git config core.hooksPath .githooks
 mkdir -p private
 # Fake deny-list entry; obviously not a real name.
 printf '# test deny-list\nZanzibar Fakename\n' >private/denylist.txt
+printf '# generated\nQuentin Placeholder\n4444\n' >private/denylist.auto.txt
+printf '4444\n' >private/denylist.allow.txt   # owner exception
 
 passed=0
 failed=0
@@ -62,6 +64,8 @@ try reject "file under private/" "private/config.yaml" "entity: x"
 try reject "secret in source" "internal/x/key.go" "package x
 const token = \"$token\""
 try reject "deny-listed name" "notes.md" "Paid zanzibar FAKENAME for repairs"
+try reject "name from the generated deny-list" "notes2.md" "Rent from quentin placeholder"
+try accept "allowed exception (in allow-list)" "notes3.md" "Room 4444 repainted"
 try accept "csv inside testdata" "testdata/fixtures/sample.csv" "Date,Description,Amount"
 try accept "nested testdata csv" "internal/importer/testdata/x.csv" "Date,Description,Amount"
 try accept "plain go file" "main.go" "package main"

@@ -25,6 +25,7 @@ commands:
   status [--quarter Q]         what's imported, what needs review, what may be missing
   review --quarter Q [--all]   resolve rows that need you, one at a time
   suggest [--dry-run]          optional: ask Claude about rows no rule matched (redacted; off by default)
+  denylist                     regenerate and show the automatic deny-list (also runs on import)
   export --quarter Q           write sheet-ready ledger and totals CSVs
   compare --quarter Q          diff the tool's books against the hand-made sheet tabs
   eval                         score the pipeline against the fixtures' golden labels
@@ -60,6 +61,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runStatus(args[1:], stdout, stderr)
 	case "suggest":
 		err = runSuggest(args[1:], stdout, stderr)
+	case "denylist":
+		err = runDenylist(args[1:], stdout, stderr)
 	case "fixtures":
 		err = runFixtures(args[1:], stdout, stderr)
 	case "help", "-h", "--help":

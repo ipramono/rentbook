@@ -47,8 +47,8 @@ func TestParseMoneyRoundTrip(t *testing.T) {
 }
 
 func TestNormalizeDescription(t *testing.T) {
-	got := NormalizeDescription("  Deposit  ID number\t162552 ")
-	if got != "DEPOSIT ID NUMBER 162552" {
+	got := NormalizeDescription("  Deposit  ID number\t765432 ")
+	if got != "DEPOSIT ID NUMBER 765432" {
 		t.Errorf("got %q", got)
 	}
 }

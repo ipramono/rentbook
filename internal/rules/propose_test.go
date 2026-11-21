@@ -13,12 +13,12 @@ func TestCandidatePattern(t *testing.T) {
 	tests := []struct{ desc, want string }{
 		{"ORIG CO NAME:FAKEBANK MORTGAGE ORIG ID:4028921186 DESC DATE:091026 CO ENTRY DESCR:PAYMENTS SEC:WEB TRACE#:617", "ORIG CO NAME:FAKEBANK MORTGAGE"},
 		{"Zelle payment from JANE ROE ZJVQSM88UBMS", "ZELLE PAYMENT FROM JANE ROE"},
-		{"Zelle payment to BOB HANDY 28390808658", "ZELLE PAYMENT TO BOB HANDY"},
-		{"Online Payment 30920156236 To Fire Protection, Inc 09/22", "TO FIRE PROTECTION, INC"},
+		{"Zelle payment to BOB HANDY 11122233344", "ZELLE PAYMENT TO BOB HANDY"},
+		{"Online Payment 77788899900 To Alarm Safety, Inc 09/22", "TO ALARM SAFETY, INC"},
 		{"HARDWARE DEPOT #3MV4", "HARDWARE DEPOT"},
 		{"GREENLEAF LANDSCAPI...", "GREENLEAF LANDSCAPI"},
 		{"AMAZON PRIME*AB12CD", "AMAZON PRIME"}, // code glued on with *
-		{"INTUIT *QBooks Online", "INTUIT *QBOOKS ONLINE"},
+		{"LEDGERLY *QBooks Online", "LEDGERLY *QBOOKS ONLINE"},
 		{"CITY WATER UTIL 800-555-0100", "CITY WATER UTIL"},
 	}
 	for _, tt := range tests {
@@ -51,7 +51,7 @@ category_rules:
 		t.Errorf("tie should add the account: %s (%s)", FormatSpec(p.Spec), p.Warning)
 	}
 	// A longer existing rule wins anyway: warn.
-	p = ProposeCategory(e, in("fk-checking", -1, "ACME 1 FIRE PROTECTION SERVICES"), core.RepairMaintenance)
+	p = ProposeCategory(e, in("fk-checking", -1, "ACME 1 ALARM SAFETY SERVICES"), core.RepairMaintenance)
 	if p.Warning == "" {
 		t.Errorf("expected a warning, got %s", FormatSpec(p.Spec))
 	}
