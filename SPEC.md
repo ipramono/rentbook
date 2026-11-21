@@ -550,7 +550,9 @@ property or category accuracy on fixtures is < 100% or the false-confident rate 
   `denylist.txt`, the DB, `out/` and `backtest/`.
 - **Pre-commit hook** (`.githooks/pre-commit`, enabled by `make hooks` →
   `git config core.hooksPath .githooks`):
-  see §14.1 for the exact checks. It fails closed if `gitleaks` is missing.
+  see §14.1 for the exact checks. It fails closed if `gitleaks` is missing. A `commit-msg`
+  hook applies the same private deny-list to commit messages. PR descriptions and issues
+  can't be hooked; whoever writes them checks them against the deny-list first.
 - CI runs `go test ./...`, `go vet`, `golangci-lint`, `gitleaks` over the full history, the
   dependency-rule test, and `rentbook eval` on fixtures.
 - API keys come only from environment variables. Config never holds secrets.

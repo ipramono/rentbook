@@ -17,7 +17,9 @@ update `SPEC.md` (including §15) in the same change.
   reproduce the shape.
 - Test data comes only from `internal/fixtures` (deterministic, fake) under `testdata/`. Don't
   hand-write CSVs that imitate real rows.
-- Never bypass the pre-commit hook (`--no-verify`). If it blocks something, fix the cause.
+- Never bypass the hooks (`--no-verify`). If one blocks something, fix the cause.
+- Hooks check file contents and commit messages, but not PR descriptions or issues. Before
+  `gh pr create` or `gh issue create`, check the body against `private/denylist.txt`.
 - API keys come only from env vars (`ANTHROPIC_API_KEY`). Tests and CI never call the real API.
 - AI requests go through `internal/redact` and the deny-list guard. Never add a field to the AI
   payload without updating the redaction tests.

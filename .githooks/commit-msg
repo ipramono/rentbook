@@ -1,0 +1,28 @@
+#!/bin/sh
+# rentbook commit-msg guard: the owner's private deny-list applies to commit
+# messages too (pre-commit only sees file contents). See SPEC.md §13.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+denylist="$root/private/denylist.txt"
+[ -f "$denylist" ] || exit 0
+
+# Ignore git's comment lines (the template and the verbose diff below them).
+msg=$(sed -e '/^# ------------------------ >8 ------------------------$/,$d' -e '/^#/d' "$1")
+
+fail=0
+n=0
+while IFS= read -r entry || [ -n "$entry" ]; do
+	n=$((n + 1))
+	case "$entry" in '' | '#'*) continue ;; esac
+	if printf '%s\n' "$msg" | tr -s ' \t' '  ' | grep -qiF -- "$(printf '%s' "$entry" | tr -s ' \t' '  ')"; then
+		# Report the line number only, so the private term never lands in logs.
+		echo "commit-msg: message contains deny-list entry on line $n of private/denylist.txt" >&2
+		fail=1
+	fi
+done <"$denylist"
+
+if [ "$fail" -ne 0 ]; then
+	echo "commit-msg: commit blocked (see SPEC.md §13)" >&2
+	exit 1
+fi

@@ -4,7 +4,7 @@
 set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
-hook="$here/.githooks/pre-commit"
+hooks="$here/.githooks"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -14,9 +14,9 @@ git config user.email "hook-test@example.invalid"
 git config user.name "hook test"
 git config commit.gpgsign false
 mkdir -p .githooks
-cp "$hook" .githooks/pre-commit
-chmod +x .githooks/pre-commit
-git add .githooks/pre-commit
+cp "$hooks/pre-commit" "$hooks/commit-msg" .githooks/
+chmod +x .githooks/pre-commit .githooks/commit-msg
+git add .githooks
 git commit -q -m "init" # committed before the hook is enabled, so cleanup keeps it
 git config core.hooksPath .githooks
 
@@ -65,6 +65,29 @@ try reject "deny-listed name" "notes.md" "Paid zanzibar FAKENAME for repairs"
 try accept "csv inside testdata" "testdata/fixtures/sample.csv" "Date,Description,Amount"
 try accept "nested testdata csv" "internal/importer/testdata/x.csv" "Date,Description,Amount"
 try accept "plain go file" "main.go" "package main"
+
+# Commit messages are checked against the deny-list too.
+# trymsg <expect: reject|accept> <label> <message>
+trymsg() {
+	expect=$1 label=$2 message=$3
+	printf 'x\n' >msg-test.go
+	git add -f msg-test.go
+	if git commit -q -m "$message" >/dev/null 2>&1; then got=accept; else got=reject; fi
+	if [ "$got" = "$expect" ]; then
+		echo "ok   $label ($got)"
+		passed=$((passed + 1))
+	else
+		echo "FAIL $label: expected $expect, got $got"
+		failed=$((failed + 1))
+	fi
+	git reset -q --hard HEAD
+	git clean -qfdx -e private/
+}
+trymsg reject "deny-listed name in commit message" "Fix import for ZANZIBAR   fakename's rent"
+trymsg reject "deny-listed name in message body" "Fix import
+
+Rent from Zanzibar Fakename was miscategorized"
+trymsg accept "ordinary commit message" "Fix import of Amex sign"
 
 # Fail closed: with gitleaks off PATH, even a harmless commit must be rejected.
 nogl_path=/usr/bin:/bin
