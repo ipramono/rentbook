@@ -20,7 +20,7 @@ var (
 	headerChaseChecking        = []string{"Details", "Posting Date", "Description", "Amount", "Type", "Balance", "Check or Slip #"}
 	headerChaseCheckingNoCheck = []string{"Details", "Posting Date", "Description", "Amount", "Type", "Balance"}
 	headerChaseCard            = []string{"Card", "Transaction Date", "Post Date", "Description", "Category", "Type", "Amount", "Memo"}
-	headerAmex                 = []string{"Date", "Description", "Card Member", "Amount"}
+	headerAmex                 = []string{"Date", "Receipt", "Description", "Card Member", "Account #", "Amount"}
 )
 
 // GoldenHeader is the header of golden.csv.
@@ -235,7 +235,7 @@ func exportRow(s acctSpec, t *txn) []string {
 		return []string{s.last4, t.date.Format("01/02/2006"), t.postDate.Format("01/02/2006"),
 			t.desc, t.cardCategory, typ, t.amount.BankString(), ""}
 	default: // amex: charges positive, payments/credits negative
-		return []string{t.date.Format("01/02/2006"), t.desc, t.cardMember, (-t.amount).BankString()}
+		return []string{t.date.Format("01/02/2006"), "", t.desc, t.cardMember, "-00303", (-t.amount).BankString()}
 	}
 }
 

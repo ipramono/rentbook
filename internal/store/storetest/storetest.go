@@ -1,0 +1,154 @@
+// Package storetest is a contract test suite every store.Store must pass.
+package storetest
+
+import (
+	"context"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/ipramono/rentbook/internal/core"
+	"github.com/ipramono/rentbook/internal/store"
+)
+
+func d(m, day int) time.Time { return time.Date(2026, time.Month(m), day, 0, 0, 0, 0, time.UTC) }
+
+func tx(account string, date time.Time, amount core.Money, desc string, n int, bal *core.Money) core.Transaction {
+	norm := core.NormalizeDescription(desc)
+	return core.Transaction{
+		Key: core.DedupeKey(account, date, amount, norm, n), AccountID: account, Date: date, Amount: amount,
+		DescriptionRaw: desc, DescriptionNorm: norm, BankType: "Sale", Balance: bal, SourceFile: "a.csv", SourceLine: n + 1,
+	}
+}
+
+// Run runs the contract against stores produced by newStore.
+func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
+	ctx := context.Background()
+	bal := core.Money(12345)
+	a := tx("acct-a", d(5, 14), -500, "CITY PARKING", 1, nil)
+	a2 := tx("acct-a", d(5, 14), -500, "CITY PARKING", 2, nil) // identical twin
+	b := tx("acct-b", d(6, 1), 166000, "Zelle payment from X", 1, &bal)
+	c := tx("acct-a", d(7, 2), -1, "Other", 1, nil)
+	batch := store.ImportBatch{AccountID: "acct-a", File: "a.csv", FileSHA256: "abc", ImportedAt: time.Unix(0, 0)}
+
+	t.Run("import then reimport", func(t *testing.T) {
+		s := newStore(t)
+		st, err := s.Import(ctx, batch, []core.Transaction{a, a2, b})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st != (store.ImportStats{Read: 3, New: 3}) {
+			t.Errorf("first import stats = %+v", st)
+		}
+		st, err = s.Import(ctx, batch, []core.Transaction{a2, b, c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st != (store.ImportStats{Read: 3, New: 1, Present: 2}) {
+			t.Errorf("overlapping import stats = %+v", st)
+		}
+		all, err := s.Transactions(ctx, store.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) != 4 {
+			t.Fatalf("stored %d, want 4", len(all))
+		}
+	})
+
+	t.Run("round trip fields", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{b}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Transactions(ctx, store.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || !reflect.DeepEqual(got[0], b) {
+			t.Errorf("round trip:\n got  %+v\n want %+v", got, b)
+		}
+	})
+
+	t.Run("first import keeps provenance", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
+			t.Fatal(err)
+		}
+		later := a
+		later.SourceFile, later.SourceLine = "later.csv", 99
+		if _, err := s.Import(ctx, batch, []core.Transaction{later}); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := s.Transactions(ctx, store.Filter{})
+		if got[0].SourceFile != "a.csv" {
+			t.Errorf("source file = %q, want first import's a.csv", got[0].SourceFile)
+		}
+	})
+
+	t.Run("categorizations round trip and survive re-import", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a, b}); err != nil {
+			t.Fatal(err)
+		}
+		ca := a
+		ca.Property, ca.Category, ca.Period = "WW", core.Admin, "2026-05"
+		ca.PropertySource, ca.CategorySource, ca.Detail, ca.Note = "rule:prop:x", "rule:x", "close to -5", "a note"
+		ca.ReviewReasons = []string{core.ReasonPropertyAmbiguous, core.ReasonRuleConflict}
+		if err := s.SaveCategorizations(ctx, []core.Transaction{ca}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil { // re-import must not reset
+			t.Fatal(err)
+		}
+		got, _ := s.Transactions(ctx, store.Filter{AccountID: "acct-a"})
+		if len(got) != 1 || !reflect.DeepEqual(got[0], ca) {
+			t.Errorf("categorization round trip:\n got  %+v\n want %+v", got, ca)
+		}
+		if err := s.SaveCategorizations(ctx, []core.Transaction{{Key: "missing"}}); err == nil {
+			t.Error("saving an unknown key should fail")
+		}
+	})
+
+	t.Run("decisions", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
+			t.Fatal(err)
+		}
+		d := core.Decision{Key: a.Key, Property: "WW", Category: core.RepairMaintenance, Period: "2025-12", Note: "n", DecidedAt: time.Unix(100, 0).UTC()}
+		if err := s.SaveDecision(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		d.Note = "changed"
+		if err := s.SaveDecision(ctx, d); err != nil { // replace
+			t.Fatal(err)
+		}
+		got, err := s.Decisions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || !reflect.DeepEqual(got[a.Key], d) {
+			t.Errorf("decisions = %+v, want %+v", got, d)
+		}
+		if err := s.SaveDecision(ctx, core.Decision{Key: "missing", DecidedAt: time.Unix(0, 0)}); err == nil {
+			t.Error("decision for unknown key should fail")
+		}
+	})
+
+	t.Run("filter and order", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{c, b, a2, a}); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := s.Transactions(ctx, store.Filter{AccountID: "acct-a", From: d(5, 1), To: d(6, 30)})
+		if len(got) != 2 || got[0].AccountID != "acct-a" || !got[0].Date.Equal(d(5, 14)) {
+			t.Errorf("filtered = %+v", got)
+		}
+		all, _ := s.Transactions(ctx, store.Filter{})
+		for i := 1; i < len(all); i++ {
+			if all[i].Date.Before(all[i-1].Date) {
+				t.Error("not ordered by date")
+			}
+		}
+	})
+}

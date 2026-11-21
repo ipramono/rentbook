@@ -1,0 +1,273 @@
+// Package sqlite implements store.Store on SQLite using a pure-Go driver (no cgo).
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite" // registers the "sqlite" driver
+
+	"github.com/ipramono/rentbook/internal/core"
+	"github.com/ipramono/rentbook/internal/store"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Store is a SQLite-backed store.Store.
+type Store struct{ db *sql.DB }
+
+var _ store.Store = (*Store)(nil)
+
+// Open opens (creating if needed) the database at path and applies migrations.
+// Use ":memory:" for a throwaway database.
+func Open(ctx context.Context, path string) (*Store, error) {
+	dsn := path
+	if path != ":memory:" {
+		dsn = "file:" + path
+	}
+	dsn += "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // one writer; also keeps :memory: a single database
+	s := &Store{db: db}
+	if err := s.migrate(ctx); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("sqlite: migrate %s: %w", path, err)
+	}
+	return s, nil
+}
+
+func (s *Store) migrate(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)`); err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(migrations, "migrations")
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		v, err := strconv.Atoi(strings.SplitN(name, "_", 2)[0])
+		if err != nil {
+			return fmt.Errorf("bad migration name %q", name)
+		}
+		var done int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, v).Scan(&done); err != nil {
+			return err
+		}
+		if done > 0 {
+			continue
+		}
+		body, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			return err
+		}
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, v); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Import implements store.Store.
+func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Transaction) (st store.ImportStats, err error) {
+	st.Read = len(txns)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return st, err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO import_batches (account_id, file, file_sha256, imported_at, rows_read, rows_new) VALUES (?, ?, ?, ?, ?, 0)`,
+		b.AccountID, b.File, b.FileSHA256, b.ImportedAt.UTC().Format(time.RFC3339), len(txns))
+	if err != nil {
+		return st, err
+	}
+	batchID, err := res.LastInsertId()
+	if err != nil {
+		return st, err
+	}
+	ins, err := tx.PrepareContext(ctx, `INSERT INTO transactions
+		(key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, balance_cents, source_file, source_line, batch_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING`)
+	if err != nil {
+		return st, err
+	}
+	defer func() { _ = ins.Close() }()
+	for _, t := range txns {
+		if t.Key == "" {
+			return st, errors.New("sqlite: transaction without key")
+		}
+		var bal any
+		if t.Balance != nil {
+			bal = int64(*t.Balance)
+		}
+		r, err := ins.ExecContext(ctx, t.Key, t.AccountID, t.Date.Format(core.DateLayout), int64(t.Amount),
+			t.DescriptionRaw, t.DescriptionNorm, t.BankType, t.CheckNo, bal, t.SourceFile, t.SourceLine, batchID)
+		if err != nil {
+			return st, err
+		}
+		if n, _ := r.RowsAffected(); n == 1 {
+			st.New++
+		} else {
+			st.Present++
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE import_batches SET rows_new = ? WHERE id = ?`, st.New, batchID); err != nil {
+		return st, err
+	}
+	return st, tx.Commit()
+}
+
+// Transactions implements store.Store.
+func (s *Store) Transactions(ctx context.Context, f store.Filter) ([]core.Transaction, error) {
+	q := `SELECT key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, balance_cents, source_file, source_line,
+		property, category, period, property_source, category_source, detail, review_reasons, note
+		FROM transactions WHERE 1=1`
+	var args []any
+	if f.AccountID != "" {
+		q += ` AND account_id = ?`
+		args = append(args, f.AccountID)
+	}
+	if !f.From.IsZero() {
+		q += ` AND date >= ?`
+		args = append(args, f.From.Format(core.DateLayout))
+	}
+	if !f.To.IsZero() {
+		q += ` AND date <= ?`
+		args = append(args, f.To.Format(core.DateLayout))
+	}
+	q += ` ORDER BY date, account_id, key`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []core.Transaction
+	for rows.Next() {
+		var t core.Transaction
+		var date string
+		var amount int64
+		var bal sql.NullInt64
+		var category, reasons string
+		if err := rows.Scan(&t.Key, &t.AccountID, &date, &amount, &t.DescriptionRaw, &t.DescriptionNorm,
+			&t.BankType, &t.CheckNo, &bal, &t.SourceFile, &t.SourceLine,
+			&t.Property, &category, &t.Period, &t.PropertySource, &t.CategorySource, &t.Detail, &reasons, &t.Note); err != nil {
+			return nil, err
+		}
+		t.Category = core.Category(category)
+		if reasons != "" {
+			t.ReviewReasons = strings.Split(reasons, ",")
+		}
+		if t.Date, err = time.Parse(core.DateLayout, date); err != nil {
+			return nil, fmt.Errorf("sqlite: bad stored date %q: %w", date, err)
+		}
+		t.Amount = core.Money(amount)
+		if bal.Valid {
+			b := core.Money(bal.Int64)
+			t.Balance = &b
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// SaveCategorizations implements store.Store.
+func (s *Store) SaveCategorizations(ctx context.Context, txns []core.Transaction) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	up, err := tx.PrepareContext(ctx, `UPDATE transactions SET property = ?, category = ?, period = ?,
+		property_source = ?, category_source = ?, detail = ?, review_reasons = ?, note = ? WHERE key = ?`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = up.Close() }()
+	for _, t := range txns {
+		r, err := up.ExecContext(ctx, t.Property, string(t.Category), t.Period, t.PropertySource, t.CategorySource,
+			t.Detail, strings.Join(t.ReviewReasons, ","), t.Note, t.Key)
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n != 1 {
+			return fmt.Errorf("sqlite: unknown transaction %s", t.Key)
+		}
+	}
+	return tx.Commit()
+}
+
+// SaveDecision implements store.Store.
+func (s *Store) SaveDecision(ctx context.Context, d core.Decision) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO decisions (key, property, category, period, note, decided_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET property = excluded.property, category = excluded.category,
+			period = excluded.period, note = excluded.note, decided_at = excluded.decided_at`,
+		d.Key, d.Property, string(d.Category), d.Period, d.Note, d.DecidedAt.UTC().Format(time.RFC3339))
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		return fmt.Errorf("sqlite: unknown transaction %s", d.Key)
+	}
+	return err
+}
+
+// Decisions implements store.Store.
+func (s *Store) Decisions(ctx context.Context) (map[string]core.Decision, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, property, category, period, note, decided_at FROM decisions`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]core.Decision{}
+	for rows.Next() {
+		var d core.Decision
+		var cat, at string
+		if err := rows.Scan(&d.Key, &d.Property, &cat, &d.Period, &d.Note, &at); err != nil {
+			return nil, err
+		}
+		d.Category = core.Category(cat)
+		if d.DecidedAt, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, fmt.Errorf("sqlite: bad decided_at %q", at)
+		}
+		out[d.Key] = d
+	}
+	return out, rows.Err()
+}
+
+// Close implements store.Store.
+func (s *Store) Close() error { return s.db.Close() }

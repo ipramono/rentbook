@@ -1,0 +1,111 @@
+// Package memstore is an in-memory store.Store for tests.
+package memstore
+
+import (
+	"context"
+	"fmt"
+	"sync"
+
+	"github.com/ipramono/rentbook/internal/core"
+	"github.com/ipramono/rentbook/internal/store"
+)
+
+// Store is a goroutine-safe in-memory store.
+type Store struct {
+	mu        sync.Mutex
+	txns      map[string]core.Transaction
+	batches   []store.ImportBatch
+	decisions map[string]core.Decision
+}
+
+// New returns an empty store.
+func New() *Store {
+	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}}
+}
+
+// Import implements store.Store.
+func (s *Store) Import(_ context.Context, b store.ImportBatch, txns []core.Transaction) (store.ImportStats, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := store.ImportStats{Read: len(txns)}
+	for _, t := range txns {
+		if _, ok := s.txns[t.Key]; ok {
+			st.Present++
+			continue
+		}
+		if t.Balance != nil {
+			b := *t.Balance
+			t.Balance = &b
+		}
+		s.txns[t.Key] = t
+		st.New++
+	}
+	s.batches = append(s.batches, b)
+	return st, nil
+}
+
+// Transactions implements store.Store.
+func (s *Store) Transactions(_ context.Context, f store.Filter) ([]core.Transaction, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []core.Transaction
+	for _, t := range s.txns {
+		if f.AccountID != "" && t.AccountID != f.AccountID {
+			continue
+		}
+		if !f.From.IsZero() && t.Date.Before(f.From) {
+			continue
+		}
+		if !f.To.IsZero() && t.Date.After(f.To) {
+			continue
+		}
+		t.ReviewReasons = append([]string(nil), t.ReviewReasons...)
+		out = append(out, t)
+	}
+	store.SortTransactions(out)
+	return out, nil
+}
+
+// SaveCategorizations implements store.Store.
+func (s *Store) SaveCategorizations(_ context.Context, txns []core.Transaction) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range txns {
+		t, ok := s.txns[c.Key]
+		if !ok {
+			return fmt.Errorf("memstore: unknown transaction %s", c.Key)
+		}
+		t.Property, t.Category, t.Period = c.Property, c.Category, c.Period
+		t.PropertySource, t.CategorySource, t.Detail, t.Note = c.PropertySource, c.CategorySource, c.Detail, c.Note
+		t.ReviewReasons = append([]string(nil), c.ReviewReasons...)
+		s.txns[c.Key] = t
+	}
+	return nil
+}
+
+// SaveDecision implements store.Store.
+func (s *Store) SaveDecision(_ context.Context, d core.Decision) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.txns[d.Key]; !ok {
+		return fmt.Errorf("memstore: unknown transaction %s", d.Key)
+	}
+	s.decisions[d.Key] = d
+	return nil
+}
+
+// Decisions implements store.Store.
+func (s *Store) Decisions(_ context.Context) (map[string]core.Decision, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]core.Decision, len(s.decisions))
+	for k, v := range s.decisions {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// Close implements store.Store.
+func (s *Store) Close() error { return nil }
+
+var _ store.Store = (*Store)(nil)

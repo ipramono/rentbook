@@ -51,3 +51,15 @@ accounts:
 		})
 	}
 }
+
+// An unquoted " #" in YAML starts a comment, silently truncating header names
+// like "Check or Slip #". Guard the example (and remind anyone copying it).
+func TestHeaderWithHashSurvivesYAML(t *testing.T) {
+	c, err := Load("../../examples/config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Formats["chase_checking"].Columns["check"]; got != "Check or Slip #?" {
+		t.Errorf("check column = %q, want %q (quote it in YAML)", got, "Check or Slip #?")
+	}
+}

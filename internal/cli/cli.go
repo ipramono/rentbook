@@ -19,11 +19,18 @@ const usage = `usage: rentbook <command> [flags]
 
 commands:
   version                      print the version
+  import [--account id] FILES  import bank/card CSV exports (dedupes overlaps)
+  rules check                  validate the rules file (and usage, if a database exists)
+  categorize                   re-run rules over all transactions (after editing rules)
+  review --quarter Q [--all]   resolve rows that need you, one at a time
+  export --quarter Q           write sheet-ready ledger and totals CSVs
+  compare --quarter Q          diff the tool's books against the hand-made sheet tabs
   fixtures gen --out DIR       generate fake exports + golden labels
 `
 
-// Run executes the CLI and returns the process exit code.
-func Run(args []string, stdout, stderr io.Writer) int {
+// Run executes the CLI and returns the process exit code. stdin is read only
+// by interactive commands (review).
+func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -32,6 +39,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "version", "--version":
 		fmt.Fprintln(stdout, "rentbook", version())
+	case "import":
+		err = runImport(args[1:], stdout, stderr)
+	case "rules":
+		err = runRules(args[1:], stdout, stderr)
+	case "categorize":
+		err = runCategorize(args[1:], stdout, stderr)
+	case "review":
+		err = runReview(args[1:], stdin, stdout, stderr)
+	case "export":
+		err = runExport(args[1:], stdout, stderr)
+	case "compare":
+		err = runCompare(args[1:], stdout, stderr)
 	case "fixtures":
 		err = runFixtures(args[1:], stdout, stderr)
 	case "help", "-h", "--help":

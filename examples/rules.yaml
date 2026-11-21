@@ -61,3 +61,4 @@ property_rules:
     by_amount:
       "-150.00": WW
       "-120.00": FK
+    tolerance: 5%       # absorbs small drift (e.g. sales tax); outside -> review

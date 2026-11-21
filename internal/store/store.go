@@ -1,0 +1,65 @@
+// Package store defines the storage interface the core packages use.
+// Implementations live in subpackages (sqlite now, Postgres in Phase 4);
+// core packages depend only on this interface (SPEC.md §11).
+package store
+
+import (
+	"context"
+	"sort"
+	"time"
+
+	"github.com/ipramono/rentbook/internal/core"
+)
+
+// ImportBatch records one file import.
+type ImportBatch struct {
+	AccountID  string
+	File       string // base name
+	FileSHA256 string
+	ImportedAt time.Time
+}
+
+// ImportStats reports what an import added.
+type ImportStats struct {
+	Read    int // rows parsed from the file
+	New     int // transactions not seen before
+	Present int // already stored (overlapping re-export)
+}
+
+// Filter selects transactions. Zero values mean "any".
+type Filter struct {
+	AccountID string
+	From, To  time.Time // inclusive dates
+}
+
+// Store is the persistence boundary for rentbook.
+type Store interface {
+	// Import stores a batch atomically. Transactions whose Key already exists
+	// are counted as Present and left unchanged (first import wins provenance).
+	Import(ctx context.Context, b ImportBatch, txns []core.Transaction) (ImportStats, error)
+	// Transactions returns matching transactions ordered by date, account, key.
+	Transactions(ctx context.Context, f Filter) ([]core.Transaction, error)
+	// SaveCategorizations stores the categorization fields (Property through
+	// Note) of the given transactions, matched by Key. Import fields are untouched.
+	SaveCategorizations(ctx context.Context, txns []core.Transaction) error
+	// SaveDecision stores or replaces the owner's decision for one key.
+	SaveDecision(ctx context.Context, d core.Decision) error
+	// Decisions returns every saved decision, by key.
+	Decisions(ctx context.Context) (map[string]core.Decision, error)
+	Close() error
+}
+
+// SortTransactions orders transactions by date, account, then key, the order
+// every Store implementation returns.
+func SortTransactions(ts []core.Transaction) {
+	sort.Slice(ts, func(i, j int) bool {
+		a, b := ts[i], ts[j]
+		if !a.Date.Equal(b.Date) {
+			return a.Date.Before(b.Date)
+		}
+		if a.AccountID != b.AccountID {
+			return a.AccountID < b.AccountID
+		}
+		return a.Key < b.Key
+	})
+}

@@ -60,7 +60,7 @@ formats:
       amount: Amount
       type: Type?
       balance: Balance?
-      check: Check or Slip #?
+      check: "Check or Slip #?"   # quoted: an unquoted " #" starts a YAML comment
     date_layouts: ["01/02/2006", "1/2/2006"]
     sign: as_is                    # debits already negative
 
@@ -78,7 +78,7 @@ formats:
       date: Date
       description: Description
       amount: Amount
-    drop: [Card Member]            # never stored
+    drop: [Card Member, "Account #"]   # never read or stored
     date_layouts: ["01/02/2006"]
     sign: invert                   # export shows charges positive, payments negative
 

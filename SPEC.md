@@ -132,7 +132,7 @@ formats:
     sign: as_is                                         # charges negative
   amex:
     columns: { date: "Date", description: "Description", amount: "Amount" }
-    drop: ["Card Member"]
+    drop: ["Card Member", "Account #"]   # real export also has "Receipt"; never read
     date_layouts: ["01/02/2006"]
     sign: invert                                        # export: charges +, payments −
 ```
@@ -219,11 +219,17 @@ Same matcher as category rules, but they set `property`. Amount-split vendors us
 property_rules:
   - match: "PACIFIC PROPERTY"
     account: shared-card
-    by_amount:                 # exact amounts → property
+    by_amount:                 # amount → property
       "-150.00": WW
       "-120.00": FK
-    # any other amount → review (reason: property_ambiguous); never guessed
+    tolerance: 5%              # optional window per amount: "5%" or "2.50"; default exact
+    # outside every window → review (reason: property_ambiguous); never guessed
 ```
+
+`tolerance` absorbs small drift such as sales-tax changes. The nearest amount within its window
+wins, and the result is marked approximate, with the reason kept for review and Notes. A rules
+file whose windows for **different** properties overlap is rejected at load time, so a charge can
+never fall into two windows. An opposite-sign amount (a refund) never matches a charge.
 
 The same vendor on a different account (e.g. on `sp-card`) does not match this rule, so the
 row keeps that account's default property.
@@ -243,6 +249,11 @@ trailing digits) and adds `account`/`amount`/`direction` conditions when they ar
 avoid conflicts. The owner accepts, edits or declines. Accepted rules are appended to
 `private/rules.yaml` with a comment carrying the date. Declined means the correction is a
 one-row **decision** only.
+
+Accepting a row stores the decision **explicitly** (the shown property and category, plus any
+period or note), so later rule edits never silently change a reviewed row. Fields the owner never
+set stay empty in the decision and remain rule-driven. `rentbook categorize` re-runs the pipeline
+over every stored transaction after rule edits; decisions always win.
 
 Decisions are stored in the DB, keyed by `key`. `rentbook decisions export` dumps them to YAML
 for backup.
@@ -351,8 +362,10 @@ match the existing tabs exactly, and are configurable as a "sheet profile":
 | Source | account `source_label` from config (normalized, so no "Chase0909" vs "Chase 0909") |
 | Category | category name |
 
-Rows are sorted by date, then account, then amount. No preamble and no totals block; the sheet's
-own formulas keep working. A property with no rows in a quarter still gets its ledger file
+Rows are sorted by date, then account, then amount. No header, preamble or totals block: paste at
+cell **B5** of the tab (column A is the sheet's blank "Monthly" column), and the sheet's own
+formulas keep working. `export` refuses while rows in the quarter still need review; `--force`
+exports anyway with those rows' Category left blank. A property with no rows in a quarter still gets its ledger file
 (header only) and an all-zero totals file. That's not an error.
 
 Properties can carry `scope: partial` plus a label in config (FK: PM-managed). Totals and the
@@ -382,8 +395,11 @@ owner's review note. There is no "NEW" marker.
 meaning rows with no Date and no Amount, such as rows whose Category shows `NOT FOUND / ERROR`,
 so an empty tab reads as zero rows. No Google API and no credentials.
 
-**Row matching**: exact amount, then date within ±3 days, then the best description similarity
-(normalized token overlap). A tie that can't be broken is listed as `ambiguous`.
+**Row matching**: pass 1 pairs rows with the exact same amount and dates within ±3 days, closest
+date first, then the most similar description. Pass 2 pairs leftover rows with dates within ±3
+days and descriptions at least 60% alike (word overlap, ignoring reference numbers and ACH field
+labels such as `ORIG CO NAME`/`TRACE#`) and reports them as "amount differs". Matching is
+deterministic. Identical twin rows pair one-to-one.
 
 **Report** (`private/backtest/2026Q3/compare.md` + `.csv`):
 
@@ -391,8 +407,12 @@ so an empty tab reads as zero rows. No Google API and no credentials.
 - matched rows that differ in **property** (tab), **category**, **amount**, **ignore**, or
   **period**
 - category totals per property, tool vs. sheet, with the delta
-- generated mirror lines (§6.3) and source-label normalization differences reported separately,
-  not as diffs
+- **informational** (shown, never need a verdict): date shifts within the ±3-day window (e.g. a
+  sheet that used a card's Post Date) and Source label spelling (spacing is ignored entirely)
+- generated mirror lines (§6.3, Phase 3) reported separately, not as diffs
+
+Each diff has a stable 8-character id. `compare.md` lists diffs by kind plus the category totals;
+`compare.csv` has one line per diff.
 
 **Explanations**: `private/backtest/2026Q3/explanations.yaml` maps a diff id to
 `tool_bug` / `sheet_mistake` / `accepted` plus a note. `compare` shows which diffs are still
@@ -591,6 +611,7 @@ CI to pass, with no direct pushes.
 | Cross-property carriers | Known: shared card (WW+FK) and cards paid from another property's checking. One-offs possible anywhere, so review can reassign property. Q3 will confirm. |
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
+| Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
 | Card timing | Running totals per property per card. Underpaid = unpaid balance (not a debt); overpaid = covered another property's oldest unpaid charges. Stale unpaid > 60 days flagged. |
 | Review UX | Line prompts; rule proposals the owner confirms |
 | Dedupe | Hash + in-file occurrence count; balance continuity check |
@@ -604,6 +625,7 @@ CI to pass, with no direct pushes.
 | AI redaction | Patterns + deny-list guard; minimal fields sent |
 | Decisions storage | SQLite, exportable to YAML |
 | Phase 4 | Deferred; open items listed only |
+| M1 result (2026-11-21) | Q3 2026: 76/76 rows match on property, category, amount, Ignore; all category totals equal. Info only: sheet's Ink card label typo ("2328") and Post Date on 6 Ink rows. |
 | FK scope | A property manager keeps FK's main books (out of v1). rentbook covers FK checking + FK's shared-card share (landscaping from Q3 2026). Empty quarters are normal (2026 Q2), and FK totals are labelled partial. |
 
 ## 16. Open items
