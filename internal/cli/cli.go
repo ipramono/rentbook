@@ -22,9 +22,12 @@ commands:
   import [--account id] FILES  import bank/card CSV exports (dedupes overlaps)
   rules check                  validate the rules file (and usage, if a database exists)
   categorize                   re-run rules over all transactions (after editing rules)
+  status [--quarter Q]         what's imported, what needs review, what may be missing
   review --quarter Q [--all]   resolve rows that need you, one at a time
+  suggest [--dry-run]          optional: ask Claude about rows no rule matched (redacted; off by default)
   export --quarter Q           write sheet-ready ledger and totals CSVs
   compare --quarter Q          diff the tool's books against the hand-made sheet tabs
+  eval                         score the pipeline against the fixtures' golden labels
   fixtures gen --out DIR       generate fake exports + golden labels
 `
 
@@ -51,6 +54,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runExport(args[1:], stdout, stderr)
 	case "compare":
 		err = runCompare(args[1:], stdout, stderr)
+	case "eval":
+		err = runEval(args[1:], stdout, stderr)
+	case "status":
+		err = runStatus(args[1:], stdout, stderr)
+	case "suggest":
+		err = runSuggest(args[1:], stdout, stderr)
 	case "fixtures":
 		err = runFixtures(args[1:], stdout, stderr)
 	case "help", "-h", "--help":

@@ -135,6 +135,28 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("suggestions", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
+			t.Fatal(err)
+		}
+		sg := core.Suggestion{Key: a.Key, Category: core.Admin, Confidence: 0.93, Reason: "r", Model: "m", CreatedAt: time.Unix(200, 0).UTC()}
+		if err := s.SaveSuggestion(ctx, sg); err != nil {
+			t.Fatal(err)
+		}
+		sg.Confidence = 0.5
+		if err := s.SaveSuggestion(ctx, sg); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Suggestions(ctx)
+		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[a.Key], sg) {
+			t.Errorf("suggestions = %+v, %v; want %+v", got, err, sg)
+		}
+		if err := s.SaveSuggestion(ctx, core.Suggestion{Key: "missing", CreatedAt: time.Unix(0, 0)}); err == nil {
+			t.Error("suggestion for unknown key should fail")
+		}
+	})
+
 	t.Run("filter and order", func(t *testing.T) {
 		s := newStore(t)
 		if _, err := s.Import(ctx, batch, []core.Transaction{c, b, a2, a}); err != nil {

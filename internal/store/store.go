@@ -46,6 +46,10 @@ type Store interface {
 	SaveDecision(ctx context.Context, d core.Decision) error
 	// Decisions returns every saved decision, by key.
 	Decisions(ctx context.Context) (map[string]core.Decision, error)
+	// SaveSuggestion stores or replaces the AI suggestion for one key.
+	SaveSuggestion(ctx context.Context, s core.Suggestion) error
+	// Suggestions returns every saved AI suggestion, by key.
+	Suggestions(ctx context.Context) (map[string]core.Suggestion, error)
 	Close() error
 }
 

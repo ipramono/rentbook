@@ -1,7 +1,7 @@
 GO ?= go
 FIXTURES_DIR := testdata/fixtures
 
-.PHONY: build hooks test lint test-hook fixtures fixtures-check secrets check
+.PHONY: build hooks test lint test-hook fixtures fixtures-check eval secrets check
 
 build:
 	$(GO) build -o bin/rentbook ./cmd/rentbook
@@ -32,8 +32,12 @@ fixtures-check: fixtures
 		git status --short -- $(FIXTURES_DIR); exit 1; \
 	fi
 
+## Score the pipeline against the fixtures (fails below the CI bar).
+eval:
+	$(GO) run ./cmd/rentbook eval
+
 secrets:
 	gitleaks git --redact --no-banner .
 
-## Everything CI runs that works locally. (eval joins in Phase 2.)
-check: test lint test-hook fixtures-check secrets
+## Everything CI runs that works locally.
+check: test lint test-hook fixtures-check eval secrets

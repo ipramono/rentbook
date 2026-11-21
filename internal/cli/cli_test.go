@@ -2,10 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ipramono/rentbook/internal/ai"
 )
 
 func TestVersion(t *testing.T) {
@@ -146,12 +149,13 @@ func TestReviewExportFlow(t *testing.T) {
 
 	// Row 1 (paper check, no rule): try accept without category, pick Capital
 	// Expenditure (2), add a note, accept. Row 2 (rule conflict): skip.
-	code, out, _ = run("a\nc\n2\nn\nnew boiler\na\ns\n", "review", "--quarter", "2026Q1")
+	// After accepting a correction, review proposes a rule: answer n (this row only).
+	code, out, _ = run("a\nc\n2\nn\nnew boiler\na\nn\ns\n", "review", "--quarter", "2026Q1")
 	if code != 0 || !strings.Contains(out, "no category yet") || !strings.Contains(out, "saved 1, skipped 1") {
 		t.Fatalf("review 1: %d\n%s", code, out)
 	}
 	// Second session: only the skipped row is left. Pick Operating Supply (11), accept.
-	code, out, _ = run("c\n11\na\n", "review", "--quarter", "2026Q1")
+	code, out, _ = run("c\n11\na\nn\n", "review", "--quarter", "2026Q1")
 	if code != 0 || !strings.Contains(out, "[1/1]") || !strings.Contains(out, "rule_conflict") || !strings.Contains(out, "saved 1, skipped 0") {
 		t.Fatalf("review 2: %d\n%s", code, out)
 	}
@@ -275,5 +279,128 @@ func TestCompareFlow(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(report, "explanations.yaml"), []byte("abc: { verdict: maybe }\n"), 0o600)
 	if code, _, errs := run("compare", "--quarter", "2026Q2", "--sheet", sheetDir, "--out", report); code != 1 || !strings.Contains(errs, "verdict must be") {
 		t.Errorf("bad verdict should fail: %d %s", code, errs)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "r.db")
+	common := []string{"--config", "../../examples/config.yaml", "--rules", "../../examples/rules.yaml", "--db", db}
+	files, _ := filepath.Glob("../../testdata/fixtures/exports/*_2026Q[12].csv") // Q3 exports deliberately left out
+	var out, errb bytes.Buffer
+	if code := Run(append(append([]string{"import"}, common...), files...), nil, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	out.Reset()
+	if code := Run(append([]string{"status", "--quarter", "2026Q1"}, common...), nil, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	for _, want := range []string{"2026Q1:", "needs review:        2 (no_rule 1, rule_conflict 1)", "last transaction per account:", "sp-checking"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
+		}
+	}
+	out.Reset()
+	Run(append([]string{"status", "--quarter", "2026Q3"}, common...), nil, &out, &errb)
+	if !strings.Contains(out.String(), "incomplete export?") {
+		t.Errorf("Q3 with no Q3 exports should warn about incomplete data:\n%s", out.String())
+	}
+}
+
+// TestReviewAddsRule accepts a proposed rule during review and checks the
+// rules file gains it and the pipeline re-runs with it.
+func TestReviewAddsRule(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "r.db")
+	rulesPath := filepath.Join(dir, "rules.yaml")
+	orig, _ := os.ReadFile("../../examples/rules.yaml")
+	_ = os.WriteFile(rulesPath, orig, 0o600)
+	common := []string{"--config", "../../examples/config.yaml", "--rules", rulesPath, "--db", db}
+	run := func(stdin string, args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		full := append(append([]string{args[0]}, common...), args[1:]...)
+		code := Run(full, strings.NewReader(stdin), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	files, _ := filepath.Glob("../../testdata/fixtures/exports/*.csv")
+	if code, _, errs := run("", append([]string{"import"}, files...)...); code != 0 {
+		t.Fatal(errs)
+	}
+	// 2026Q3 queue (by date): unknown vendor ZEPHYR (Aug 21), then the
+	// ambiguous landscaping amount (Aug 22). ZEPHYR: pick Admin (1), accept,
+	// add the proposed rule. Then quit.
+	code, out, errs := run("c\n1\na\ny\nq\n", "review", "--quarter", "2026Q3")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	for _, want := range []string{`propose category rule: { match: "ZEPHYR HOLDINGS", category: "Admin" }`, "added.", "1 rule(s) added", "3 need review (no_rule: 1, property_ambiguous: 1, rule_conflict: 1)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	data, _ := os.ReadFile(rulesPath)
+	if !strings.Contains(string(data), `{ match: "ZEPHYR HOLDINGS", category: "Admin" }   # added by review `) {
+		t.Errorf("rule not written:\n%s", data)
+	}
+	var rc, rcErr bytes.Buffer
+	if code := Run(append([]string{"rules", "check"}, common...), nil, &rc, &rcErr); code != 0 || !strings.Contains(rc.String(), "rules OK") {
+		t.Errorf("rules file should still be valid: %s %s", rc.String(), rcErr.String())
+	}
+}
+
+type fakeSuggester struct{ calls int }
+
+func (f *fakeSuggester) Suggest(context.Context, ai.Request) (ai.Suggestion, error) {
+	f.calls++
+	return ai.Suggestion{Category: "Admin", Confidence: 0.95, Reason: "looks like a registration fee"}, nil
+}
+func (f *fakeSuggester) Model() string { return "fake" }
+
+func TestSuggest(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "r.db")
+	cfgOn := filepath.Join(dir, "config.yaml")
+	orig, _ := os.ReadFile("../../examples/config.yaml")
+	_ = os.WriteFile(cfgOn, []byte(strings.Replace(string(orig), "ai:\n  enabled: false", "ai:\n  enabled: true", 1)), 0o600)
+	deny := filepath.Join(dir, "denylist.txt")
+	_ = os.WriteFile(deny, []byte("Zanzibar Fakename\n"), 0o600)
+
+	f := &fakeSuggester{}
+	old := newSuggester
+	newSuggester = func(string, bool) ai.Suggester { return f }
+	defer func() { newSuggester = old }()
+
+	run := func(cfg string, args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		common := []string{"--config", cfg, "--rules", "../../examples/rules.yaml", "--db", db}
+		full := append(append([]string{args[0]}, common...), args[1:]...)
+		code := Run(full, nil, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	files, _ := filepath.Glob("../../testdata/fixtures/exports/*.csv")
+	if code, _, errs := run("../../examples/config.yaml", append([]string{"import"}, files...)...); code != 0 {
+		t.Fatal(errs)
+	}
+	// Off by default: refused without --dry-run.
+	if code, _, errs := run("../../examples/config.yaml", "suggest", "--denylist", deny); code != 1 || !strings.Contains(errs, "AI step is off") {
+		t.Errorf("should refuse when disabled: %d %s", code, errs)
+	}
+	// Dry run works while disabled and sends nothing.
+	code, out, _ := run("../../examples/config.yaml", "suggest", "--dry-run", "--denylist", deny)
+	if code != 0 || f.calls != 0 || !strings.Contains(out, `"description":"ZEPHYR HOLDINGS <NUM>"`) || !strings.Contains(out, `"description":"CHECK <NUM>"`) {
+		t.Errorf("dry run: %d calls=%d\n%s", code, f.calls, out)
+	}
+	// Missing deny-list: refused even when enabled.
+	if code, _, errs := run(cfgOn, "suggest", "--denylist", filepath.Join(dir, "nope.txt")); code != 1 || !strings.Contains(errs, "refusing to run without a deny-list") {
+		t.Errorf("missing deny-list: %d %s", code, errs)
+	}
+	// Enabled: two no-rule rows (unknown vendor, paper check) go to the fake and get applied.
+	code, out, errs := run(cfgOn, "suggest", "--denylist", deny)
+	if code != 0 || f.calls != 2 || !strings.Contains(out, "2 applied by AI") {
+		t.Errorf("suggest: %d calls=%d\n%s\n%s", code, f.calls, out, errs)
+	}
+	_, out, _ = run(cfgOn, "status", "--quarter", "2026Q3")
+	if !strings.Contains(out, "AI-categorized:      1") {
+		t.Errorf("status should count AI rows:\n%s", out)
 	}
 }

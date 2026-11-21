@@ -35,7 +35,10 @@ update `SPEC.md` (including §15) in the same change.
 - Rule precedence is longest match → more conditions → conflicting tie goes to review. Never
   guess: ambiguous property or category always goes to the review queue.
 - Dependencies are limited to the stdlib, `modernc.org/sqlite`, `gopkg.in/yaml.v3` and
-  `anthropic-sdk-go`. Ask before adding anything else, including a CLI framework or test library.
+  `anthropic-sdk-go/v2` (only in `internal/ai/anthropic`). Ask before adding anything else,
+  including a CLI framework or test library.
+- Never run `rentbook suggest` without `--dry-run` unless the owner asks: it sends data to the
+  Claude API and costs money.
 - Phase order is 0 → 1 → 2 → 3. Don't build Phase 4 pieces (HTTP, Postgres, Next.js, Temporal,
   AppFolio) or abstractions for them early.
 
@@ -46,7 +49,7 @@ make hooks        # enable .githooks (run once per clone)
 make test         # go test ./...
 make lint         # go vet + golangci-lint
 make test-hook    # prove the pre-commit hook blocks real-data files (throwaway repo)
-make eval         # rentbook eval on testdata/fixtures (Phase 2+)
+make eval         # rentbook eval: pipeline vs. golden labels (CI bar: 100%, 0 false-confident)
 make fixtures     # regenerate testdata/fixtures (must be byte-identical unless the generator changed)
 make check        # everything CI runs that works locally — run before saying a change is done
 ```

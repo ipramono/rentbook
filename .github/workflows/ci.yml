@@ -51,3 +51,6 @@ jobs:
 
       - name: Fixtures are reproducible
         run: make fixtures-check
+
+      - name: Eval (pipeline vs. golden labels, AI off)
+        run: make eval

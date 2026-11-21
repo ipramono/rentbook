@@ -14,9 +14,14 @@ import (
 	"github.com/ipramono/rentbook/internal/store"
 )
 
-// Apply returns t with its categorization fields set. d may be nil.
+// ApproxPrefix starts the Detail of a row whose property came from a
+// by_amount tolerance window rather than an exact amount.
+const ApproxPrefix = "approximate amount: "
+
+// Apply returns t with its categorization fields set. d (owner decision) and
+// s (saved AI suggestion) may be nil. Precedence: decision > rules > AI.
 // It is pure: same inputs, same result.
-func Apply(cfg *config.Config, eng *rules.Engine, t core.Transaction, d *core.Decision) core.Transaction {
+func Apply(cfg *config.Config, eng *rules.Engine, t core.Transaction, d *core.Decision, s *core.Suggestion) core.Transaction {
 	acct, _ := cfg.Account(t.AccountID)
 	in := rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
 
@@ -39,7 +44,9 @@ func Apply(cfg *config.Config, eng *rules.Engine, t core.Transaction, d *core.De
 		if p.Ambiguous {
 			t.ReviewReasons = append(t.ReviewReasons, core.ReasonPropertyAmbiguous)
 		}
-		if p.Reason != "" {
+		if p.Approx {
+			details = append(details, ApproxPrefix+p.Reason)
+		} else if p.Reason != "" {
 			details = append(details, p.Reason)
 		}
 	}
@@ -56,6 +63,17 @@ func Apply(cfg *config.Config, eng *rules.Engine, t core.Transaction, d *core.De
 		case len(c.Conflict) > 0:
 			t.ReviewReasons = append(t.ReviewReasons, core.ReasonRuleConflict)
 			details = append(details, "rules tie: "+strings.Join(c.Conflict, ", "))
+		case s != nil && s.Category.Valid() && s.Category != core.DueToFrom:
+			note := fmt.Sprintf("%s (confidence %.2f): %s", s.Category, s.Confidence, s.Reason)
+			t.Category = s.Category
+			if s.Confidence >= cfg.AI.ThresholdOrDefault() {
+				t.CategorySource = "ai:" + s.Model
+				details = append(details, "ai: "+note)
+			} else {
+				t.CategorySource = "ai-suggested:" + s.Model
+				t.ReviewReasons = append(t.ReviewReasons, core.ReasonAILowConfidence)
+				details = append(details, "ai suggests "+note)
+			}
 		default:
 			t.ReviewReasons = append(t.ReviewReasons, core.ReasonNoRule)
 		}
@@ -77,6 +95,7 @@ type Summary struct {
 	NeedsReview int
 	ByReason    map[string]int
 	Decided     int // rows with an owner decision
+	AIApplied   int // rows categorized by an AI suggestion above the threshold
 }
 
 // Run categorizes every stored transaction and saves the results.
@@ -89,6 +108,10 @@ func Run(ctx context.Context, cfg *config.Config, eng *rules.Engine, st store.St
 	if err != nil {
 		return Summary{}, err
 	}
+	suggestions, err := st.Suggestions(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
 	sum := Summary{Total: len(txns), ByReason: map[string]int{}}
 	out := make([]core.Transaction, len(txns))
 	for i, t := range txns {
@@ -97,7 +120,14 @@ func Run(ctx context.Context, cfg *config.Config, eng *rules.Engine, st store.St
 			d = &dec
 			sum.Decided++
 		}
-		out[i] = Apply(cfg, eng, t, d)
+		var sg *core.Suggestion
+		if s, ok := suggestions[t.Key]; ok {
+			sg = &s
+		}
+		out[i] = Apply(cfg, eng, t, d, sg)
+		if strings.HasPrefix(out[i].CategorySource, "ai:") {
+			sum.AIApplied++
+		}
 		if out[i].NeedsReview() {
 			sum.NeedsReview++
 			for _, r := range out[i].ReviewReasons {

@@ -269,5 +269,41 @@ func (s *Store) Decisions(ctx context.Context) (map[string]core.Decision, error)
 	return out, rows.Err()
 }
 
+// SaveSuggestion implements store.Store.
+func (s *Store) SaveSuggestion(ctx context.Context, sg core.Suggestion) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ai_suggestions (key, category, confidence, reason, model, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET category = excluded.category, confidence = excluded.confidence,
+			reason = excluded.reason, model = excluded.model, created_at = excluded.created_at`,
+		sg.Key, string(sg.Category), sg.Confidence, sg.Reason, sg.Model, sg.CreatedAt.UTC().Format(time.RFC3339))
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		return fmt.Errorf("sqlite: unknown transaction %s", sg.Key)
+	}
+	return err
+}
+
+// Suggestions implements store.Store.
+func (s *Store) Suggestions(ctx context.Context) (map[string]core.Suggestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, category, confidence, reason, model, created_at FROM ai_suggestions`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]core.Suggestion{}
+	for rows.Next() {
+		var sg core.Suggestion
+		var cat, at string
+		if err := rows.Scan(&sg.Key, &cat, &sg.Confidence, &sg.Reason, &sg.Model, &at); err != nil {
+			return nil, err
+		}
+		sg.Category = core.Category(cat)
+		if sg.CreatedAt, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, fmt.Errorf("sqlite: bad created_at %q", at)
+		}
+		out[sg.Key] = sg
+	}
+	return out, rows.Err()
+}
+
 // Close implements store.Store.
 func (s *Store) Close() error { return s.db.Close() }

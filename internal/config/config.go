@@ -57,9 +57,45 @@ type Format struct {
 // AI configures the optional suggestion step (Phase 2).
 type AI struct {
 	Enabled   bool    `yaml:"enabled"`
-	Model     string  `yaml:"model,omitempty"`
-	Threshold float64 `yaml:"threshold,omitempty"`
+	Model     string  `yaml:"model,omitempty"`     // default claude-opus-5-5
+	Threshold float64 `yaml:"threshold,omitempty"` // default 0.9
+	MaxRows   int     `yaml:"max_rows,omitempty"`  // per run, default 50
+	Fallbacks *bool   `yaml:"fallbacks,omitempty"` // server-side refusal fallback, default on
 }
+
+// AI defaults.
+const (
+	DefaultAIModel     = "claude-opus-5-5"
+	DefaultAIThreshold = 0.9
+	DefaultAIMaxRows   = 50
+)
+
+// ModelOrDefault returns the configured model or the default.
+func (a AI) ModelOrDefault() string {
+	if a.Model == "" {
+		return DefaultAIModel
+	}
+	return a.Model
+}
+
+// ThresholdOrDefault returns the configured threshold or the default.
+func (a AI) ThresholdOrDefault() float64 {
+	if a.Threshold == 0 {
+		return DefaultAIThreshold
+	}
+	return a.Threshold
+}
+
+// MaxRowsOrDefault returns the configured row cap or the default.
+func (a AI) MaxRowsOrDefault() int {
+	if a.MaxRows <= 0 {
+		return DefaultAIMaxRows
+	}
+	return a.MaxRows
+}
+
+// FallbacksEnabled reports whether server-side refusal fallback is on (default yes).
+func (a AI) FallbacksEnabled() bool { return a.Fallbacks == nil || *a.Fallbacks }
 
 // Load reads and validates a config file.
 func Load(path string) (*Config, error) {
@@ -118,6 +154,10 @@ func (c *Config) Validate() error {
 		if f.Sign != "as_is" && f.Sign != "invert" {
 			add("format %s: sign must be as_is or invert, got %q", name, f.Sign)
 		}
+	}
+
+	if c.AI.Threshold < 0 || c.AI.Threshold > 1 {
+		add("ai.threshold must be between 0 and 1, got %v", c.AI.Threshold)
 	}
 
 	accts := map[string]Account{}

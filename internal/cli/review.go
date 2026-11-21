@@ -14,6 +14,7 @@ import (
 	"github.com/ipramono/rentbook/internal/categorize"
 	"github.com/ipramono/rentbook/internal/core"
 	"github.com/ipramono/rentbook/internal/report"
+	"github.com/ipramono/rentbook/internal/rules"
 	"github.com/ipramono/rentbook/internal/store"
 )
 
@@ -50,6 +51,10 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	suggestions, err := c.st.Suggestions(ctx)
+	if err != nil {
+		return err
+	}
 	queue := report.Unresolved(txns, q)
 	if *all {
 		queue = report.InQuarter(txns, q)
@@ -68,17 +73,26 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		return strings.TrimSpace(in.Text()), true
 	}
-	saved, skipped := 0, 0
+	saved, skipped, rulesAdded := 0, 0, 0
 	defer func() {
 		fmt.Fprintf(stdout, "saved %d, skipped %d, %d not reached\n", saved, skipped, len(queue)-saved-skipped)
+		if rulesAdded > 0 {
+			sum, err := categorize.Run(ctx, c.cfg, c.rules, c.st)
+			if err != nil {
+				fmt.Fprintln(stderr, "rentbook: re-categorize after new rules:", err)
+				return
+			}
+			fmt.Fprintf(stdout, "%d rule(s) added to %s; %s\n", rulesAdded, *rulesPath, sum)
+		}
 	}()
 
 	for i, t := range queue {
 		pending := decisions[t.Key] // zero value if none
 		pending.Key = t.Key
+		ownerCat, ownerProp := false, false
 	row:
 		for {
-			shown := categorize.Apply(c.cfg, c.rules, t, &pending)
+			shown := categorize.Apply(c.cfg, c.rules, t, &pending, suggestionFor(suggestions, t.Key))
 			printRow(stdout, i+1, len(queue), c, shown)
 			choice, ok := ask("[a]ccept  [c]ategory  [p]roperty  [m]onth  [n]ote  [s]kip  [q]uit > ")
 			if !ok {
@@ -94,10 +108,15 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 				if err := c.st.SaveDecision(ctx, pending); err != nil {
 					return err
 				}
-				if err := c.st.SaveCategorizations(ctx, []core.Transaction{categorize.Apply(c.cfg, c.rules, t, &pending)}); err != nil {
+				if err := c.st.SaveCategorizations(ctx, []core.Transaction{categorize.Apply(c.cfg, c.rules, t, &pending, suggestionFor(suggestions, t.Key))}); err != nil {
 					return err
 				}
 				saved++
+				n, err := offerRules(ctx, c, t, pending, ownerCat, ownerProp, txns, *rulesPath, ask, stdout)
+				if err != nil {
+					return err
+				}
+				rulesAdded += n
 				break row
 			case "c":
 				for n, cat := range reviewCategories {
@@ -106,6 +125,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 				if v, ok := ask("  category number > "); ok {
 					if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= len(reviewCategories) {
 						pending.Category = reviewCategories[n-1]
+						ownerCat = true
 					} else if v != "" {
 						fmt.Fprintln(stdout, "  not a valid number")
 					}
@@ -117,6 +137,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 				if v, ok := ask("  property number > "); ok {
 					if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= len(c.cfg.Properties) {
 						pending.Property = c.cfg.Properties[n-1].Code
+						ownerProp = true
 					} else if v != "" {
 						fmt.Fprintln(stdout, "  not a valid number")
 					}
@@ -177,4 +198,88 @@ func orNone(s string) string {
 		return "no rule"
 	}
 	return s
+}
+
+// offerRules proposes rules for the owner's corrections on t and appends the
+// accepted ones to the rules file. It returns how many rules were added.
+func offerRules(ctx context.Context, c *common, t core.Transaction, d core.Decision, ownerCat, ownerProp bool,
+	all []core.Transaction, rulesPath string, ask func(string) (string, bool), stdout io.Writer) (int, error) {
+	in := rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
+	var props []rules.Proposal
+	if ownerCat && c.rules.Category(in).Category != d.Category {
+		props = append(props, rules.ProposeCategory(c.rules, in, d.Category))
+	}
+	if ownerProp {
+		if p, ok := rules.ProposeProperty(c.rules, c.cfg, in, d.Property); ok {
+			props = append(props, p)
+		}
+	}
+	inputs := make([]rules.Input, 0, len(all))
+	defaults := map[string]string{}
+	for _, a := range c.cfg.Accounts {
+		defaults[a.ID] = a.DefaultProperty
+	}
+	for _, x := range all {
+		if x.Key != t.Key {
+			inputs = append(inputs, rules.Input{AccountID: x.AccountID, Amount: x.Amount, DescNorm: x.DescriptionNorm})
+		}
+	}
+	added := 0
+	for _, p := range props {
+		for {
+			matched, changed := c.rules.Preview(p, inputs, defaults)
+			fmt.Fprintf(stdout, "  propose %s rule: %s\n  would also decide %d other stored transaction(s); %d would change\n",
+				p.Kind, rules.FormatSpec(p.Spec), matched, changed)
+			if p.Warning != "" {
+				fmt.Fprintf(stdout, "  warning: %s\n", p.Warning)
+			}
+			v, ok := ask("  [y]es, add it   [e]dit the pattern   [n]o, this row only > ")
+			if !ok {
+				return added, nil
+			}
+			switch strings.ToLower(v) {
+			case "y":
+				eng, err := rules.AppendRule(rulesPath, c.cfg, p, "added by review "+time.Now().Format("2006-01-02"))
+				if err != nil {
+					fmt.Fprintln(stdout, "  not added:", err)
+					break
+				}
+				c.rules = eng
+				added++
+				fmt.Fprintln(stdout, "  added.")
+			case "e":
+				pat, ok := ask("  pattern (must appear in the description) > ")
+				if !ok {
+					return added, nil
+				}
+				norm := core.NormalizeDescription(pat)
+				if norm == "" || !strings.Contains(t.DescriptionNorm, norm) {
+					fmt.Fprintln(stdout, "  that text does not appear in this description")
+					continue
+				}
+				p.Spec.Match = norm
+				if p.Kind == "category" {
+					p = rules.ProposeCategory(c.rules, in, d.Category)
+					p.Spec.Match = norm
+				} else if np, ok := rules.ProposeProperty(c.rules, c.cfg, in, d.Property); ok {
+					np.Spec.Match = norm
+					p = np
+				}
+				continue
+			case "n", "":
+			default:
+				fmt.Fprintln(stdout, "  unknown choice")
+				continue
+			}
+			break
+		}
+	}
+	return added, nil
+}
+
+func suggestionFor(m map[string]core.Suggestion, key string) *core.Suggestion {
+	if s, ok := m[key]; ok {
+		return &s
+	}
+	return nil
 }

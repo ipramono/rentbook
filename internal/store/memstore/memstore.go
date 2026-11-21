@@ -12,15 +12,16 @@ import (
 
 // Store is a goroutine-safe in-memory store.
 type Store struct {
-	mu        sync.Mutex
-	txns      map[string]core.Transaction
-	batches   []store.ImportBatch
-	decisions map[string]core.Decision
+	mu          sync.Mutex
+	txns        map[string]core.Transaction
+	batches     []store.ImportBatch
+	decisions   map[string]core.Decision
+	suggestions map[string]core.Suggestion
 }
 
 // New returns an empty store.
 func New() *Store {
-	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}}
+	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}}
 }
 
 // Import implements store.Store.
@@ -100,6 +101,28 @@ func (s *Store) Decisions(_ context.Context) (map[string]core.Decision, error) {
 	defer s.mu.Unlock()
 	out := make(map[string]core.Decision, len(s.decisions))
 	for k, v := range s.decisions {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// SaveSuggestion implements store.Store.
+func (s *Store) SaveSuggestion(_ context.Context, sg core.Suggestion) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.txns[sg.Key]; !ok {
+		return fmt.Errorf("memstore: unknown transaction %s", sg.Key)
+	}
+	s.suggestions[sg.Key] = sg
+	return nil
+}
+
+// Suggestions implements store.Store.
+func (s *Store) Suggestions(_ context.Context) (map[string]core.Suggestion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]core.Suggestion, len(s.suggestions))
+	for k, v := range s.suggestions {
 		out[k] = v
 	}
 	return out, nil

@@ -42,7 +42,19 @@ const (
 	ReasonNoRule            = "no_rule"
 	ReasonRuleConflict      = "rule_conflict"
 	ReasonPropertyAmbiguous = "property_ambiguous"
+	ReasonAILowConfidence   = "ai_low_confidence"
 )
+
+// Suggestion is an AI category suggestion for one transaction, kept so the
+// pipeline can re-run without calling the API again (SPEC.md §5.4).
+type Suggestion struct {
+	Key        string
+	Category   Category
+	Confidence float64 // 0..1
+	Reason     string
+	Model      string
+	CreatedAt  time.Time
+}
 
 // NeedsReview reports whether the owner must look at this row.
 func (t Transaction) NeedsReview() bool { return len(t.ReviewReasons) > 0 }

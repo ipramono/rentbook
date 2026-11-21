@@ -246,7 +246,10 @@ review reasons. Single-key actions:
 After a correction, the tool **proposes a rule**. It cleans the description into a candidate
 substring (strips ACH noise such as `ORIG ID:`, `TRACE#:`, `EED:`, ref/confirmation codes and
 trailing digits) and adds `account`/`amount`/`direction` conditions when they are needed to
-avoid conflicts. The owner accepts, edits or declines. Accepted rules are appended to
+avoid conflicts. Before asking, it previews the impact: how many other stored transactions the
+rule would decide and how many would change. Rules added mid-session apply to the rest of the
+queue, and the whole pipeline re-runs when the session ends. The owner accepts, edits (the
+pattern must appear in the description) or declines. Accepted rules are appended to
 `private/rules.yaml` with a comment carrying the date. Declined means the correction is a
 one-row **decision** only.
 
@@ -263,23 +266,35 @@ the M1 comparison.
 
 ### 5.4 AI suggestion (Phase 2, optional, off by default)
 
-- Enabled only by `ai.enabled: true` in config **and** `ANTHROPIC_API_KEY` in the environment.
-  Model, confidence threshold (default 0.9) and max rows per run come from config.
-- Sends only rows without a category. Each request contains the **redacted** description,
-  direction, an amount bucket (not the exact amount), account type (checking/card), the property
-  code, and the category list. It **never** sends account ids/labels, the account's last digits,
-  balances, or raw descriptions.
+- Runs only via `rentbook suggest`, and only when `ai.enabled: true` is in the config.
+  Credentials come from the Anthropic SDK's standard resolution (`ANTHROPIC_API_KEY`, or a
+  profile from `ant auth login`). Config never holds secrets.
+- **`rentbook suggest --dry-run`** prints the exact redacted JSON that would be sent and sends
+  nothing. It works even while the AI step is off.
+- **Fail closed:** `suggest` refuses to run without `private/denylist.txt`.
+- Model `claude-opus-5-5` by default (`ai.model`), low effort (a short classification), with a
+  strict JSON schema answer (`category` from the allowed list, `confidence`, `reason`).
+  Server-side refusal fallback (`fallbacks: "default"`) is on by default (`ai.fallbacks: false`
+  turns it off). Row cap per run: `ai.max_rows` (default 50).
+- **Eligible rows:** only those whose sole review reason is `no_rule`. Rows with an owner
+  decision, a rule tie, an ambiguous property, or an existing saved suggestion are never sent.
+- **What is sent:** the redacted description, direction (in/out), an amount *range* (never the
+  exact amount), account type (checking/card), the property code, and the category list.
+  **Never** account ids or labels, account digits, balances, or the raw description.
 - **Redaction** (`internal/redact`), applied before anything leaves the process:
-  1. Pattern replacements: the counterparty after `Zelle payment to/from` → `<PERSON>`; ACH
-     `IND NAME:` / `IND ID:` / `ORIG ID:` / `TRACE#:` values → tokens; digit runs ≥ 4 and
-     alphanumeric reference codes → `<REF>`.
-  2. **Deny-list guard**: if any entry from `private/denylist.txt` (partner, tenant and
-     owner names, account digits) is still present after step 1, the row is **not sent** and
-     goes to review.
-- The response is a category, a confidence from 0 to 1 and a reason of 140 characters or less.
-  At or above the threshold the category is applied with `provenance=ai` and listed in
-  `rentbook status`. Below the threshold the row goes to review with the suggestion pre-filled.
-- AI calls sit behind an interface (`Suggester`). Tests use a fake, and CI never calls the API.
+  1. Zelle counterparty → `<PERSON>`, unless it reads as a business (LLC, INC, REPAIR, HVAC,
+     …). ACH `IND NAME` → `<NAME>`. `ORIG ID`/`IND ID`/`TRACE#`/`EED`/`DESC DATE` values → `<ID>`.
+     Mixed letter-digit codes of 6+ characters → `<REF>`. Digit runs of 4+ → `<NUM>`.
+  2. **Deny-list guard:** if any `private/denylist.txt` entry is still present in the payload,
+     the row is not sent. Messages report the entry's line number only, never the entry itself.
+- Answers are **saved** (`ai_suggestions` table), so re-running the pipeline never calls the API
+  again for the same row. Precedence: decision > rules > AI. An AI answer never resolves a rule
+  tie. At or above `ai.threshold` (default 0.9) the category is applied with source `ai:<model>`
+  and counted in `status`. Below it, the row goes to review (reason `ai_low_confidence`) with the
+  suggestion pre-filled, so pressing `a` accepts it.
+- AI calls sit behind `ai.Suggester`. Tests use fakes and a local fake server; CI never calls
+  the API. A privacy test builds the payload for every fixture transaction and asserts that no
+  fake name, account digits, 4+ digit run or exact amount survives.
 
 ## 6. Cross-property money
 
@@ -424,7 +439,8 @@ unexplained. **M1 is done when there are zero unexplained diffs** and every `too
 rentbook init                          create private/ skeleton + DB from examples
 rentbook import [--account id] FILES   import + categorize
 rentbook categorize [--quarter Q]      re-run pipeline (after rule edits)
-rentbook review [--quarter Q] [--all]  line-prompt review
+rentbook review [--quarter Q] [--all]  line-prompt review, with rule proposals
+rentbook suggest [--dry-run]           optional AI suggestions for rows no rule matched
 rentbook status [--quarter Q]          counts: new, needs review (by reason), ai-applied, unreconciled
 rentbook rules check                   lint rules
 rentbook export --quarter Q            ledger + totals CSVs
@@ -472,8 +488,10 @@ quarters and reconciliation links. It's implemented with SQLite via a pure-Go dr
 in Phase 4 behind the same interface.
 
 **Dependencies (complete list for Phases 1–3)**: Go standard library, `modernc.org/sqlite`,
-`gopkg.in/yaml.v3`, `github.com/anthropics/anthropic-sdk-go`. The CLI uses stdlib `flag` with
-subcommand dispatch. Any other dependency needs owner approval.
+`gopkg.in/yaml.v3`, `github.com/anthropics/anthropic-sdk-go/v2`. The SDK brings its own
+indirect dependencies (OpenTelemetry, a JSON-schema generator and others). They are compiled
+only into `internal/ai/anthropic`, which the CLI wires in. The CLI uses stdlib `flag` with
+subcommand dispatch. Any other direct dependency needs owner approval.
 
 ## 12. Fixtures, golden labels, eval
 

@@ -63,7 +63,7 @@ func TestApply(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Apply(cfg, eng, tt.t, tt.d)
+			got := Apply(cfg, eng, tt.t, tt.d, nil)
 			if got.Property != tt.prop || got.Category != tt.cat || got.Period != tt.period ||
 				!slices.Equal(got.ReviewReasons, tt.reasons) || got.PropertySource != tt.propSource || got.CategorySource != tt.catSource {
 				t.Errorf("got prop=%s cat=%q period=%s reasons=%v src=%s/%s detail=%q",
@@ -77,8 +77,34 @@ func TestApplyClearsStaleResults(t *testing.T) {
 	cfg, eng := setup(t)
 	old := tx("sp-card", -1, "ZEPHYR")
 	old.Category, old.CategorySource, old.Note, old.ReviewReasons = core.Admin, "decision", "stale", nil
-	got := Apply(cfg, eng, old, nil)
+	got := Apply(cfg, eng, old, nil, nil)
 	if got.Category != "" || got.Note != "" || !got.NeedsReview() {
 		t.Errorf("a removed decision must not leave stale results: %+v", got)
+	}
+}
+
+func TestApplyAISuggestion(t *testing.T) {
+	cfg, eng := setup(t)
+	unknown := tx("sp-card", -1, "ZEPHYR HOLDINGS")
+	high := &core.Suggestion{Category: core.Admin, Confidence: 0.95, Reason: "registered agent fee", Model: "m"}
+	low := &core.Suggestion{Category: core.Admin, Confidence: 0.6, Reason: "unsure", Model: "m"}
+
+	got := Apply(cfg, eng, unknown, nil, high)
+	if got.Category != core.Admin || got.CategorySource != "ai:m" || got.NeedsReview() {
+		t.Errorf("high confidence should apply: %+v", got)
+	}
+	got = Apply(cfg, eng, unknown, nil, low)
+	if got.Category != core.Admin || got.CategorySource != "ai-suggested:m" || !slices.Equal(got.ReviewReasons, []string{core.ReasonAILowConfidence}) {
+		t.Errorf("low confidence should pre-fill and send to review: %+v", got)
+	}
+	// Rules beat AI; a conflict is never resolved by AI; decisions beat everything.
+	if got := Apply(cfg, eng, tx("shared-card", -15000, "GREENLEAF"), nil, high); got.Category != core.Landscaping {
+		t.Errorf("rule should win over AI: %+v", got)
+	}
+	if got := Apply(cfg, eng, tx("sp-card", -1, "COSTCO WHSE"), nil, high); got.Category != "" || !slices.Equal(got.ReviewReasons, []string{core.ReasonRuleConflict}) {
+		t.Errorf("AI must not resolve a rule conflict: %+v", got)
+	}
+	if got := Apply(cfg, eng, unknown, &core.Decision{Category: core.Utility}, high); got.Category != core.Utility || got.CategorySource != "decision" {
+		t.Errorf("decision should win over AI: %+v", got)
 	}
 }

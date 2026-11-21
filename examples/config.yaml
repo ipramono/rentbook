@@ -83,4 +83,8 @@ formats:
     sign: invert                   # export shows charges positive, payments negative
 
 ai:
-  enabled: false
+  enabled: false        # rentbook suggest is refused unless true (--dry-run always works)
+  # model: claude-opus-5-5
+  # threshold: 0.9      # at or above: applied; below: review with the suggestion pre-filled
+  # max_rows: 50        # per run
+  # fallbacks: true     # server-side refusal fallback
