@@ -663,6 +663,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Ask Claude in review (2026-11-22) | Per-card chat: explanation + suggested category/property, "Apply to card", follow-ups; redacted, deny-list on the owner's text too, preview always available, sending only when AI is enabled. |
 | Security deposits (2026-11-22) | New non-P&L category **Security Deposit** (Ignore=TRUE) for deposits received and refunded; a kept portion is Income. No automatic rule (refunds usually go to a tenant's name). |
 | Books start (2026-11-22) | Owner set the books to start 2026-01-01: earlier rows are skipped on import and the 2024–2025 rows already stored were removed with `rentbook trim --yes`, after a database backup. |
 | Card payment allocation | A payment covers earlier-month charges before same-month ones (statement); within that, the payer's own share first, then the one property whose oldest charges it exactly sums to, otherwise oldest-first (found by the Phase 3 fixtures, 2026-11-21) |
@@ -764,6 +765,17 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    **AI:** an "Ask Claude about N rows" button, shown only when `ai.enabled`. It first shows the
    exact redacted payloads and blocked count (dry run) and sends only on confirm. Suggestions
    appear pre-filled on the cards.
+   **Ask Claude (per card, owner decision 2026-11-22):** a small chat under the card. Claude
+   explains the categorization and can suggest a category and property; **"Apply to card"**
+   fills the fields, and the owner still presses Accept. Each question is **one
+   self-contained request**: the redacted transaction (as §5.4), the current suggestion, who
+   or what made it (no rule names, which can contain tenant names), the review reasons,
+   property codes only, the earlier Q&A as text, and the new question. No assistant turns are
+   replayed. The owner's question and the earlier turns pass the same deny-list guard: a hit
+   refuses the request (reporting file:line only), and a missing deny-list refuses it too.
+   "Preview what's sent" shows the exact text and always works; sending requires `ai.enabled`.
+   Claude Opus 5.5 at medium effort with a strict JSON answer (`reply`, `category`, `property`,
+   `confidence`). Suggestions outside the allowed lists are dropped.
 4. **Reconcile:** matched and unmatched card payments, non-designated payers, who owes whom per
    property pair (opening, entries, closing), unpaid card shares (stale flagged), unpaired
    transfers.
@@ -793,7 +805,8 @@ Laptop/desktop layouts only.
 `GET /status?quarter=` · `POST /import` (multipart) · `GET /review?quarter=&all=` ·
 `POST /decisions` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
 `GET /export?quarter=&property=&format=tsv|csv` · `POST /close` · `GET /annual?year=` ·
-`POST /ai/preview` · `POST /ai/send` · `POST /flags` · `DELETE /flags/{key}` ·
+`POST /ai/preview` · `POST /ai/send` · `POST /ai/ask/preview` · `POST /ai/ask` ·
+`POST /flags` · `DELETE /flags/{key}` ·
 `GET /summary?since=`. Errors return JSON `{error}` with file:line when the
 input caused them.
 

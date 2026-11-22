@@ -117,3 +117,7 @@ export type DecisionResult = { card: ReviewCard; proposals: Proposal[]; summary:
 export function postJSON<T>(path: string, body: unknown, method = "POST"): Promise<T> {
   return api<T>(path, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
+
+export type Turn = { role: "owner" | "claude"; text: string };
+export type AskPreview = { payload: string; blocked: boolean; blockedAt?: string; aiEnabled: boolean; model: string };
+export type AskReply = { reply: string; category: string; property: string; confidence: number; model: string };

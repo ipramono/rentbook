@@ -102,3 +102,75 @@ func (c *Client) Suggest(ctx context.Context, r ai.Request) (ai.Suggestion, erro
 }
 
 var _ ai.Suggester = (*Client)(nil)
+
+const askPrompt = `You help the owner of a small residential rental partnership categorize one bank or card transaction during their quarterly bookkeeping review. You are given the transaction (redacted: personal names, account numbers and reference codes are replaced by placeholders such as <PERSON>, <NAME>, <NUM>, <REF>, <ID>; the amount is only a range), what the bookkeeping tool currently suggests and why it needs review, the property codes, the allowed categories, any earlier conversation about this transaction, and the owner's question.
+
+Answer the question plainly and briefly (a few sentences), explaining your reasoning in bookkeeping terms. Notes on categories: rent and other money from tenants is Income; a tenant's security deposit received or refunded is Security Deposit (a liability, not income or expense), and any part kept is Income; card payments are Payment; moves between the partnership's own accounts are Transfer; Due To/From is never assigned directly. When you can recommend a category and/or property, fill them in; otherwise leave them empty. Don't guess names behind placeholders. If tax treatment matters, say the owner may want to confirm with their accountant.`
+
+// Ask implements ai.Advisor. Each question is one self-contained request: the
+// conversation so far travels as text inside it, so no assistant turns (and
+// no thinking blocks) are replayed.
+func (c *Client) Ask(ctx context.Context, r ai.AskRequest) (ai.AskReply, error) {
+	payload, err := ai.MarshalAsk(r)
+	if err != nil {
+		return ai.AskReply{}, err
+	}
+	cats := append([]string{""}, r.Transaction.Categories...)
+	codes := []string{""}
+	for _, p := range r.Properties {
+		codes = append(codes, strings.Fields(p)[0])
+	}
+	schema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"reply":      map[string]any{"type": "string"},
+			"category":   map[string]any{"type": "string", "enum": cats},
+			"property":   map[string]any{"type": "string", "enum": codes},
+			"confidence": map[string]any{"type": "number"},
+		},
+		"required":             []string{"reply", "category", "property", "confidence"},
+		"additionalProperties": false,
+	}
+	params := sdk.BetaMessageNewParams{
+		Model:     c.model,
+		MaxTokens: 8000,
+		System:    []sdk.BetaTextBlockParam{{Text: askPrompt}},
+		Messages:  []sdk.BetaMessageParam{sdk.NewBetaUserMessage(sdk.NewBetaTextBlock(payload))},
+		OutputConfig: sdk.BetaOutputConfigParam{
+			Effort: sdk.BetaOutputConfigEffortMedium,
+			Format: sdk.BetaJSONOutputFormatParam{Schema: schema},
+		},
+	}
+	if c.fallbacks {
+		params.Betas = []sdk.AnthropicBeta{sdk.AnthropicBetaServerSideFallback2026_07_01}
+		params.Fallbacks = sdk.BetaFallbacksParamOfDefault()
+	}
+	msg, err := c.c.Beta.Messages.New(ctx, params)
+	if err != nil {
+		var apiErr *sdk.Error
+		if errors.As(err, &apiErr) {
+			return ai.AskReply{}, fmt.Errorf("claude api: status %d", apiErr.StatusCode)
+		}
+		return ai.AskReply{}, fmt.Errorf("claude api: %w", err)
+	}
+	switch msg.StopReason {
+	case sdk.BetaStopReasonRefusal:
+		return ai.AskReply{}, errors.New("claude declined this question")
+	case sdk.BetaStopReasonMaxTokens:
+		return ai.AskReply{}, errors.New("claude ran out of output tokens")
+	}
+	var text strings.Builder
+	for _, b := range msg.Content {
+		if t, ok := b.AsAny().(sdk.BetaTextBlock); ok {
+			text.WriteString(t.Text)
+		}
+	}
+	var out ai.AskReply
+	if err := json.Unmarshal([]byte(text.String()), &out); err != nil {
+		return ai.AskReply{}, fmt.Errorf("claude api: unexpected answer: %w", err)
+	}
+	out.Confidence = min(max(out.Confidence, 0), 1)
+	return out, nil
+}
+
+var _ ai.Advisor = (*Client)(nil)

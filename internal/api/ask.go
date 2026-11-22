@@ -1,0 +1,113 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/ipramono/rentbook/internal/ai"
+	"github.com/ipramono/rentbook/internal/denyfiles"
+)
+
+type askReq struct {
+	Key      string    `json:"key"`
+	Question string    `json:"question"`
+	History  []ai.Turn `json:"history"`
+}
+
+type askPreviewJSON struct {
+	Payload   string `json:"payload"` // exactly what would be sent
+	Blocked   bool   `json:"blocked"`
+	BlockedAt string `json:"blockedAt,omitempty"` // deny-list file:line, never the term
+	AIEnabled bool   `json:"aiEnabled"`
+	Model     string `json:"model"`
+}
+
+type askReplyJSON struct {
+	ai.AskReply
+	Model string `json:"model"`
+}
+
+const maxQuestion = 2000
+
+// buildAsk validates the request and returns the redacted payload plus the
+// deny-list verdict. Both endpoints share it, so preview == what is sent.
+func (s *Server) buildAsk(r *http.Request) (ai.AskRequest, string, string, error) {
+	var req askReq
+	if err := decode(r, &req); err != nil {
+		return ai.AskRequest{}, "", "", err
+	}
+	q := strings.TrimSpace(req.Question)
+	if q == "" {
+		return ai.AskRequest{}, "", "", errors.New("type a question first")
+	}
+	if len(q) > maxQuestion || len(req.History) > 20 {
+		return ai.AskRequest{}, "", "", errors.New("question or conversation too long")
+	}
+	for _, t := range req.History {
+		if (t.Role != "owner" && t.Role != "claude") || len(t.Text) > 4*maxQuestion {
+			return ai.AskRequest{}, "", "", errors.New("malformed conversation")
+		}
+	}
+	t, _, err := s.find(r, req.Key)
+	if err != nil {
+		return ai.AskRequest{}, "", "", err
+	}
+	ar := ai.BuildAsk(s.opt.Config, t, req.History, q)
+	payload, err := ai.MarshalAsk(ar)
+	if err != nil {
+		return ai.AskRequest{}, "", "", err
+	}
+	deny, err := denyfiles.Load(s.opt.DenyDir)
+	if err != nil {
+		return ar, payload, "no deny-list", fmt.Errorf("%w", err)
+	}
+	if file, line, hit := deny.HitWhere(payload); hit {
+		return ar, payload, fmt.Sprintf("%s:%d", file, line), nil
+	}
+	return ar, payload, "", nil
+}
+
+func (s *Server) handleAskPreview(w http.ResponseWriter, r *http.Request) {
+	_, payload, blockedAt, err := s.buildAsk(r)
+	if err != nil && payload == "" {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, askPreviewJSON{Payload: payload, Blocked: blockedAt != "", BlockedAt: blockedAt,
+		AIEnabled: s.opt.Config.AI.Enabled, Model: s.opt.Config.AI.ModelOrDefault()})
+}
+
+func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
+	if !s.opt.Config.AI.Enabled {
+		writeErr(w, http.StatusBadRequest, errors.New("the AI step is off: set `ai: { enabled: true }` in private/config.yaml and restart rentbook serve"))
+		return
+	}
+	if s.opt.Advisor == nil {
+		writeErr(w, http.StatusInternalServerError, errors.New("no AI client configured"))
+		return
+	}
+	ar, _, blockedAt, err := s.buildAsk(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if blockedAt != "" {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("not sent: the question or card still contains the deny-list entry at %s; rephrase without it", blockedAt))
+		return
+	}
+	adv := s.opt.Advisor()
+	reply, err := adv.Ask(r.Context(), ar)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err)
+		return
+	}
+	if !contains(pickable(), reply.Category) {
+		reply.Category = ""
+	}
+	if !s.isProperty(reply.Property) {
+		reply.Property = ""
+	}
+	writeJSON(w, http.StatusOK, askReplyJSON{AskReply: reply, Model: adv.Model()})
+}

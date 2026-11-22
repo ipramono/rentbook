@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Check, Flag, FlagOff, Sparkles } from "lucide-re
 import Link from "next/link";
 import { useRouter } from "next/router";
 import * as React from "react";
+import { AskPanel } from "@/components/ask-panel";
 import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ export default function ReviewPage() {
   const [error, setError] = React.useState<string>();
   const [busy, setBusy] = React.useState(false);
   const [flagging, setFlagging] = React.useState<string>();
+  const [asking, setAsking] = React.useState(false);
   const catRef = React.useRef<HTMLSelectElement>(null);
   const monthRef = React.useRef<HTMLInputElement>(null);
   const noteRef = React.useRef<HTMLInputElement>(null);
@@ -67,6 +69,7 @@ export default function ReviewPage() {
       setDraft(draftOf(list.cards[to]));
       setProposals([]);
       setFlagging(undefined);
+      setAsking(false);
       setMessage(undefined);
       setError(undefined);
     },
@@ -374,7 +377,20 @@ export default function ReviewPage() {
                     <Flag className="h-4 w-4" /> Discuss on call <kbd className="text-xs text-muted-foreground">f</kbd>
                   </Button>
                 )}
+                {!asking && (
+                  <Button variant="ghost" onClick={() => setAsking(true)}>
+                    <Sparkles className="h-4 w-4" /> Ask Claude
+                  </Button>
+                )}
               </div>
+            )}
+            {asking && proposals.length === 0 && (
+              <AskPanel
+                key={card.key}
+                cardKey={card.key}
+                aiEnabled={meta.aiEnabled}
+                onApply={(sg) => setDraft({ ...draft, category: sg.category ?? draft.category, property: sg.property ?? draft.property })}
+              />
             )}
           </Card>
         </>

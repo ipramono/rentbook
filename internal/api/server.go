@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ipramono/rentbook/internal/ai"
 	"github.com/ipramono/rentbook/internal/config"
 	"github.com/ipramono/rentbook/internal/rules"
 	"github.com/ipramono/rentbook/internal/store"
@@ -35,9 +36,10 @@ type Options struct {
 	Rules     *rules.Engine
 	RulesPath string
 	Store     store.Store
-	DenyDir   string // directory with the deny-list files
-	ImportDir string // where uploaded exports are copied
-	UI        fs.FS  // static UI files
+	DenyDir   string            // directory with the deny-list files
+	ImportDir string            // where uploaded exports are copied
+	UI        fs.FS             // static UI files
+	Advisor   func() ai.Advisor // Claude client for "Ask Claude"; nil disables sending
 }
 
 // Server is the local HTTP server.

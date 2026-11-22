@@ -85,11 +85,13 @@ func BuildRequest(cfg *config.Config, t core.Transaction) Request {
 
 // Marshal encodes a request as the exact JSON a Suggester sends, without
 // HTML escaping (so placeholders read as <PERSON>, not \u003cPERSON\u003e).
-func Marshal(r Request) (string, error) {
+func Marshal(r Request) (string, error) { return marshal(r) }
+
+func marshal(v any) (string, error) {
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(r); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return "", err
 	}
 	return strings.TrimSuffix(b.String(), "\n"), nil
