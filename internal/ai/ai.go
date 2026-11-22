@@ -44,10 +44,10 @@ type Suggester interface {
 // Categories are the answers a Suggester may give (Due To/From is derived, never suggested).
 func Categories() []string {
 	var out []string
-	for _, c := range core.PnLCategories {
+	for _, c := range core.Pickable() {
 		out = append(out, string(c))
 	}
-	return append(out, string(core.Payment), string(core.Transfer))
+	return out
 }
 
 // AmountBucket coarsens an amount so the exact figure is never sent.

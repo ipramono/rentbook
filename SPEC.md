@@ -96,8 +96,11 @@ Landscaping, Management, Marketing & Advertising, Meals Expense, Mortgage Paymen
 Supply, Property Tax, Repair & Maintenance, Utility.
 
 Non-P&L (always `ignore = true`, excluded from totals, kept for reconciliation): **Payment**
-(card payment, both sides), **Transfer** (between accounts, including between properties), **Due
-To/From Other Properties** (only on generated mirror lines, §6.3).
+(card payment, both sides), **Transfer** (between accounts, including between properties),
+**Security Deposit** (tenant deposits received and refunded: money held, a liability, not income
+or expense; owner decision 2026-11-22), **Due To/From Other Properties** (only on generated
+mirror lines, §6.3). Any part of a deposit the owner keeps (e.g. for damage) is Income. The
+tool has no split or adjustment entry yet, so record a kept portion with a note for now.
 
 Mortgage interest/principal split and partner capital/escrow movements are out of v1. Mortgage
 Payment is booked as one amount.
@@ -660,6 +663,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Security deposits (2026-11-22) | New non-P&L category **Security Deposit** (Ignore=TRUE) for deposits received and refunded; a kept portion is Income. No automatic rule (refunds usually go to a tenant's name). |
 | Books start (2026-11-22) | Owner set the books to start 2026-01-01: earlier rows are skipped on import and the 2024–2025 rows already stored were removed with `rentbook trim --yes`, after a database backup. |
 | Card payment allocation | A payment covers earlier-month charges before same-month ones (statement); within that, the payer's own share first, then the one property whose oldest charges it exactly sums to, otherwise oldest-first (found by the Phase 3 fixtures, 2026-11-21) |
 | Card timing | Running totals per property per card. Underpaid = unpaid balance (not a debt); overpaid = covered another property's oldest unpaid charges. Stale unpaid > 60 days flagged. |

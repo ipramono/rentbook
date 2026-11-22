@@ -48,10 +48,10 @@ type reviewJSON struct {
 // pickable categories: Due To/From is derived, never picked (SPEC.md §3.1).
 func pickable() []string {
 	var out []string
-	for _, c := range core.PnLCategories {
+	for _, c := range core.Pickable() {
 		out = append(out, string(c))
 	}
-	return append(out, string(core.Payment), string(core.Transfer))
+	return out
 }
 
 func (s *Server) card(t core.Transaction, flags map[string]core.Flag) cardJSON {

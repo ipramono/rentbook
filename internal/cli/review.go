@@ -19,7 +19,7 @@ import (
 )
 
 // reviewCategories are the categories the owner can pick (Due To/From is derived, never picked).
-var reviewCategories = append(append([]core.Category{}, core.PnLCategories...), core.Payment, core.Transfer)
+var reviewCategories = core.Pickable()
 
 func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("review", flag.ContinueOnError)

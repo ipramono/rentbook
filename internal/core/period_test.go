@@ -22,3 +22,19 @@ func TestQuarter(t *testing.T) {
 		t.Error("ValidPeriod wrong")
 	}
 }
+
+func TestSecurityDepositIsPickableAndIgnored(t *testing.T) {
+	if !SecurityDeposit.Valid() || SecurityDeposit.IsPnL() || !SecurityDeposit.Ignored() {
+		t.Error("Security Deposit must be a valid, ignored, non-P&L category")
+	}
+	found := false
+	for _, c := range Pickable() {
+		if c == DueToFrom {
+			t.Error("Due To/From must never be pickable")
+		}
+		found = found || c == SecurityDeposit
+	}
+	if !found {
+		t.Error("Security Deposit must be pickable")
+	}
+}
