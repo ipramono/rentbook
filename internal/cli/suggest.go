@@ -11,6 +11,7 @@ import (
 	"github.com/ipramono/rentbook/internal/ai/anthropic"
 	"github.com/ipramono/rentbook/internal/categorize"
 	"github.com/ipramono/rentbook/internal/core"
+	"github.com/ipramono/rentbook/internal/denyfiles"
 )
 
 // newSuggester is swapped in tests so they never call the real API.
@@ -36,7 +37,7 @@ func runSuggest(args []string, stdout, stderr io.Writer) error {
 	if !c.cfg.AI.Enabled && !*dryRun {
 		return errors.New("the AI step is off: set `ai: { enabled: true }` in the config to use it (try --dry-run first)")
 	}
-	deny, err := loadDenyLists(*denyDir)
+	deny, err := denyfiles.Load(*denyDir)
 	if err != nil {
 		return err
 	}

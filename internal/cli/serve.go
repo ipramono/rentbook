@@ -6,11 +6,15 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 
 	"github.com/ipramono/rentbook/internal/api"
+	"github.com/ipramono/rentbook/internal/config"
+	"github.com/ipramono/rentbook/internal/rules"
+	"github.com/ipramono/rentbook/internal/store/sqlite"
 	"github.com/ipramono/rentbook/internal/webui"
 )
 
@@ -25,11 +29,25 @@ func runServe(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
-	c, err := openCommon(ctx, *cfgPath, *rulesPath, *dbPath)
+	// Unlike the CLI, the UI may be the first thing run: Import is a screen, so
+	// an empty database is created rather than demanded.
+	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = c.st.Close() }()
+	eng, err := rules.LoadFile(*rulesPath, cfg)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(*dbPath), 0o700); err != nil {
+		return err
+	}
+	st, err := sqlite.Open(ctx, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	c := &common{cfg: cfg, rules: eng, st: st}
 	srv, err := api.New(api.Options{
 		Config: c.cfg, Rules: c.rules, RulesPath: *rulesPath, Store: c.st,
 		DenyDir: *denyDir, ImportDir: filepath.Join(filepath.Dir(*dbPath), "imports"), UI: webui.FS(),

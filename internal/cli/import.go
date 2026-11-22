@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ipramono/rentbook/internal/config"
+	"github.com/ipramono/rentbook/internal/denyfiles"
 	"github.com/ipramono/rentbook/internal/importer"
 	"github.com/ipramono/rentbook/internal/store/sqlite"
 )
@@ -74,7 +75,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		if info, err := os.Stat(*denyDir); err == nil && info.IsDir() {
-			added, total, err := updateAutoDenylist(ctx, cfg, st, *denyDir)
+			added, total, err := denyfiles.RefreshAuto(ctx, cfg, st, *denyDir)
 			if err != nil {
 				return err
 			}

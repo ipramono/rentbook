@@ -39,3 +39,30 @@ export type Status = {
   aiApplied: number;
   accounts: AccountStatus[];
 };
+
+export type ImportFileResult = {
+  name: string;
+  accountId?: string;
+  accountLabel?: string;
+  read: number;
+  new: number;
+  present: number;
+  warnings?: string[];
+  error?: string;
+  needsAccount?: boolean;
+  savedAs?: string;
+};
+export type ImportResult = {
+  files: ImportFileResult[];
+  summary?: string;
+  denyTotal: number;
+  denyNew: number;
+  denyUpdated: boolean;
+};
+
+export function importFiles(files: File[], account?: string): Promise<ImportResult> {
+  const body = new FormData();
+  files.forEach((f) => body.append("file", f, f.name));
+  if (account) body.append("account", account);
+  return api<ImportResult>("/import", { method: "POST", body });
+}

@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Lock } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import * as React from "react";
 import { Layout } from "@/components/layout";
@@ -52,7 +53,15 @@ export default function Overview() {
       </div>
 
       {error && <p className="mb-4 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">{error}</p>}
-      {meta && meta.quarters.length === 0 && <p className="text-muted-foreground">Nothing imported yet. Import your bank and card exports to begin.</p>}
+      {meta && meta.quarters.length === 0 && (
+        <p className="text-muted-foreground">
+          Nothing imported yet.{" "}
+          <Link href="/import/" className="text-primary underline">
+            Import your bank and card exports
+          </Link>{" "}
+          to begin.
+        </p>
+      )}
 
       {status && meta && (
         <div className="grid gap-4 md:grid-cols-3">
@@ -117,7 +126,11 @@ export default function Overview() {
                     <td className="py-2 tabular-nums text-muted-foreground">{a.last ?? "no data imported"}</td>
                     <td className="py-2 text-right">
                       {a.possiblyIncomplete ? (
-                        <Badge tone="warn">{a.last ? `${a.gapDays} days before quarter end: quiet account, or incomplete export?` : "no data"}</Badge>
+                        <Link href="/import/" title="Import a newer export for this account">
+                          <Badge tone="warn" className="hover:underline">
+                            {a.last ? `${a.gapDays} days before quarter end: quiet account, or incomplete export?` : "no data"} → import
+                          </Badge>
+                        </Link>
                       ) : (
                         <Badge tone="ok">covers the quarter</Badge>
                       )}
