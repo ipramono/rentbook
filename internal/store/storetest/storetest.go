@@ -157,6 +157,33 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("flags", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
+			t.Fatal(err)
+		}
+		f := core.Flag{Key: a.Key, Question: "WW or FK?", CreatedAt: time.Unix(300, 0).UTC()}
+		if err := s.SetFlag(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Flags(ctx)
+		if err != nil || !reflect.DeepEqual(got[a.Key], f) {
+			t.Errorf("flags = %+v, %v", got, err)
+		}
+		if err := s.ClearFlag(ctx, a.Key); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Flags(ctx); len(got) != 0 {
+			t.Errorf("flag not cleared: %+v", got)
+		}
+		if err := s.ClearFlag(ctx, "missing"); err != nil {
+			t.Errorf("clearing a missing flag should be fine: %v", err)
+		}
+		if err := s.SetFlag(ctx, core.Flag{Key: "missing", CreatedAt: time.Unix(0, 0)}); err == nil {
+			t.Error("flag for unknown key should fail")
+		}
+	})
+
 	t.Run("closed quarters", func(t *testing.T) {
 		s := newStore(t)
 		q := core.Quarter{Year: 2025, Q: 4}

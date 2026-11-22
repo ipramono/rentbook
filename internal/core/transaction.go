@@ -45,6 +45,13 @@ const (
 	ReasonAILowConfidence   = "ai_low_confidence"
 )
 
+// Flag marks a transaction to discuss with partners (SPEC.md §17.4).
+type Flag struct {
+	Key       string
+	Question  string
+	CreatedAt time.Time
+}
+
 // Suggestion is an AI category suggestion for one transaction, kept so the
 // pipeline can re-run without calling the API again (SPEC.md §5.4).
 type Suggestion struct {

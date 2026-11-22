@@ -80,3 +80,39 @@ export type YearQuarter = {
   quietAccounts?: string[];
 };
 export type Year = { year: number; years: number[]; quarters: [YearQuarter, YearQuarter, YearQuarter, YearQuarter]; properties: YearProperty[] };
+
+export type ReviewCard = {
+  key: string;
+  accountId: string;
+  account: string;
+  date: string;
+  amount: Money;
+  description: string;
+  category: string;
+  categorySource: string;
+  property: string;
+  propertySource: string;
+  period: string;
+  note?: string;
+  reasons: string[];
+  detail?: string;
+  flag?: string;
+  flagged: boolean;
+};
+export type ReviewList = { quarter: string; filter: string; cards: ReviewCard[]; needs: number; flagged: number; all: number; categories: string[] };
+export type Proposal = {
+  kind: "category" | "property";
+  rule: string;
+  match: string;
+  account?: string;
+  category?: string;
+  property?: string;
+  matched: number;
+  changed: number;
+  warning?: string;
+};
+export type DecisionResult = { card: ReviewCard; proposals: Proposal[]; summary: string };
+
+export function postJSON<T>(path: string, body: unknown, method = "POST"): Promise<T> {
+  return api<T>(path, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+}

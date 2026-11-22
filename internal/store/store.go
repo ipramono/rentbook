@@ -50,6 +50,12 @@ type Store interface {
 	SaveSuggestion(ctx context.Context, s core.Suggestion) error
 	// Suggestions returns every saved AI suggestion, by key.
 	Suggestions(ctx context.Context) (map[string]core.Suggestion, error)
+	// SetFlag stores or replaces a "discuss on call" flag.
+	SetFlag(ctx context.Context, f core.Flag) error
+	// ClearFlag removes a flag (no error if there is none).
+	ClearFlag(ctx context.Context, key string) error
+	// Flags returns every flag, by key.
+	Flags(ctx context.Context) (map[string]core.Flag, error)
 	// CloseQuarter marks a quarter closed (idempotent; keeps the first close time).
 	CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error
 	// ClosedQuarters returns closed quarters ("2026Q3") and when they were closed.

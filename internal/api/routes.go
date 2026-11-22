@@ -17,6 +17,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("POST /api/import", s.handleImport)
 	mux.HandleFunc("GET /api/year", s.handleYear)
+	mux.HandleFunc("GET /api/review", s.handleReview)
+	mux.HandleFunc("POST /api/decisions", s.handleDecision)
+	mux.HandleFunc("POST /api/rules/preview", s.handleRulePreview)
+	mux.HandleFunc("POST /api/rules", s.handleAddRule)
+	mux.HandleFunc("POST /api/flags", s.handleSetFlag)
+	mux.HandleFunc("DELETE /api/flags/{key}", s.handleClearFlag)
 }
 
 type propertyJSON struct {

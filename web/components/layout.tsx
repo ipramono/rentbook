@@ -7,7 +7,7 @@ const nav = [
   { href: "/", label: "Overview", ready: true },
   { href: "/year/", label: "Year", ready: true },
   { href: "/import/", label: "Import", ready: true },
-  { href: "/review/", label: "Review", ready: false },
+  { href: "/review/", label: "Review", ready: true },
   { href: "/reconcile/", label: "Reconcile", ready: false },
   { href: "/export/", label: "Export & close", ready: false },
 ];

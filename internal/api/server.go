@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ipramono/rentbook/internal/config"
@@ -45,6 +46,10 @@ type Server struct {
 	token   string
 	started time.Time
 	port    int
+
+	mu      sync.Mutex // guards rules
+	rules   *rules.Engine
+	writeMu sync.Mutex // serializes data changes (imports, decisions, rules)
 }
 
 // New creates a server with a fresh random token.
@@ -53,7 +58,7 @@ func New(opt Options) (*Server, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	return &Server{opt: opt, token: hex.EncodeToString(b), started: time.Now()}, nil
+	return &Server{opt: opt, token: hex.EncodeToString(b), started: time.Now(), rules: opt.Rules}, nil
 }
 
 // Listen binds to 127.0.0.1 only. Port 0 picks a free port.
@@ -84,6 +89,18 @@ func (s *Server) SetPort(p int) { s.port = p }
 
 // Token returns the per-launch token (tests only need it; the UI gets it as a cookie).
 func (s *Server) Token() string { return s.token }
+
+func (s *Server) engine() *rules.Engine {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rules
+}
+
+func (s *Server) setEngine(e *rules.Engine) {
+	s.mu.Lock()
+	s.rules = e
+	s.mu.Unlock()
+}
 
 // Handler returns the full handler with the security layer.
 func (s *Server) Handler() http.Handler {

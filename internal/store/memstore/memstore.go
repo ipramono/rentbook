@@ -19,11 +19,12 @@ type Store struct {
 	decisions   map[string]core.Decision
 	suggestions map[string]core.Suggestion
 	closed      map[string]time.Time
+	flags       map[string]core.Flag
 }
 
 // New returns an empty store.
 func New() *Store {
-	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}}
+	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}, flags: map[string]core.Flag{}}
 }
 
 // Import implements store.Store.
@@ -125,6 +126,36 @@ func (s *Store) Suggestions(_ context.Context) (map[string]core.Suggestion, erro
 	defer s.mu.Unlock()
 	out := make(map[string]core.Suggestion, len(s.suggestions))
 	for k, v := range s.suggestions {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// SetFlag implements store.Store.
+func (s *Store) SetFlag(_ context.Context, f core.Flag) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.txns[f.Key]; !ok {
+		return fmt.Errorf("memstore: unknown transaction %s", f.Key)
+	}
+	s.flags[f.Key] = f
+	return nil
+}
+
+// ClearFlag implements store.Store.
+func (s *Store) ClearFlag(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.flags, key)
+	return nil
+}
+
+// Flags implements store.Store.
+func (s *Store) Flags(_ context.Context) (map[string]core.Flag, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]core.Flag, len(s.flags))
+	for k, v := range s.flags {
 		out[k] = v
 	}
 	return out, nil

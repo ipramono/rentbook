@@ -71,10 +71,10 @@ export default function Overview() {
             <ul className="mt-3 space-y-1 text-sm">
               {meta.properties.map((p) => (
                 <li key={p.code} className="flex justify-between">
-                  <span>
+                  <Link href={{ pathname: "/review/", query: { q: status.quarter, f: "all", property: p.code } }} className="hover:underline" title="See all rows">
                     {p.code} <span className="text-muted-foreground">{p.name}</span>
                     {p.partial && <span className="text-muted-foreground"> (partial: {p.scopeLabel})</span>}
-                  </span>
+                  </Link>
                   <span className="tabular-nums">{status.byProperty[p.code] ?? 0}</span>
                 </li>
               ))}
@@ -84,13 +84,17 @@ export default function Overview() {
           <Card>
             <CardTitle>Needs you</CardTitle>
             <p className="mt-2 flex items-center gap-2 text-3xl font-semibold tabular-nums">
-              {status.needsReview}
+              <Link href={{ pathname: "/review/", query: { q: status.quarter } }} className="hover:underline" title="Open the review queue">
+                {status.needsReview}
+              </Link>
               {status.needsReview === 0 ? <CheckCircle2 className="h-6 w-6 text-ok" /> : <AlertTriangle className="h-6 w-6 text-warn" />}
             </p>
             <ul className="mt-3 space-y-1 text-sm">
               {Object.entries(status.byReason).map(([r, n]) => (
                 <li key={r} className="flex justify-between">
-                  <span>{reasonLabel[r] ?? r}</span>
+                  <Link href={{ pathname: "/review/", query: { q: status.quarter, reason: r } }} className="text-primary hover:underline">
+                    {reasonLabel[r] ?? r}
+                  </Link>
                   <span className="tabular-nums">{n}</span>
                 </li>
               ))}

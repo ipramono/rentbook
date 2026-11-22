@@ -305,6 +305,45 @@ func (s *Store) Suggestions(ctx context.Context) (map[string]core.Suggestion, er
 	return out, rows.Err()
 }
 
+// SetFlag implements store.Store.
+func (s *Store) SetFlag(ctx context.Context, f core.Flag) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO flags (key, question, created_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET question = excluded.question, created_at = excluded.created_at`,
+		f.Key, f.Question, f.CreatedAt.UTC().Format(time.RFC3339))
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		return fmt.Errorf("sqlite: unknown transaction %s", f.Key)
+	}
+	return err
+}
+
+// ClearFlag implements store.Store.
+func (s *Store) ClearFlag(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM flags WHERE key = ?`, key)
+	return err
+}
+
+// Flags implements store.Store.
+func (s *Store) Flags(ctx context.Context) (map[string]core.Flag, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, question, created_at FROM flags`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]core.Flag{}
+	for rows.Next() {
+		var f core.Flag
+		var at string
+		if err := rows.Scan(&f.Key, &f.Question, &at); err != nil {
+			return nil, err
+		}
+		if f.CreatedAt, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, fmt.Errorf("sqlite: bad created_at %q", at)
+		}
+		out[f.Key] = f
+	}
+	return out, rows.Err()
+}
+
 // CloseQuarter implements store.Store.
 func (s *Store) CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO closed_quarters (quarter, closed_at) VALUES (?, ?) ON CONFLICT(quarter) DO NOTHING`,

@@ -84,6 +84,8 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	out := importJSON{Files: []importFileJSON{}}
 	imported := 0
 	day := filepath.Join(s.opt.ImportDir, time.Now().Format("2006-01-02"))
@@ -137,7 +139,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		out.Files = append(out.Files, res)
 	}
 	if imported > 0 {
-		sum, err := categorize.Run(ctx, s.opt.Config, s.opt.Rules, s.opt.Store)
+		sum, err := categorize.Run(ctx, s.opt.Config, s.engine(), s.opt.Store)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
