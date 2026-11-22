@@ -56,6 +56,16 @@ func TestAskPreviewIsRedacted(t *testing.T) {
 	if len(f.calls) != 0 {
 		t.Error("preview must never call the advisor")
 	}
+	if !strings.HasPrefix(p.CopyText, ai.AskInstructions) || !strings.HasSuffix(p.CopyText, p.Payload) || !strings.Contains(p.CopyText, "Suggested:") {
+		t.Errorf("copy text should be instructions + payload:\n%s", p.CopyText)
+	}
+	// Blocked text is never offered for copying.
+	w = post(t, s, "POST", "/api/ai/ask/preview", askReq{Key: key, Question: "Was this zanzibar fakename?"})
+	var blocked askPreviewJSON
+	_ = json.Unmarshal(w.Body.Bytes(), &blocked)
+	if !blocked.Blocked || blocked.CopyText != "" {
+		t.Errorf("blocked preview must not offer copy text: %+v", blocked)
+	}
 }
 
 func TestAskGuards(t *testing.T) {

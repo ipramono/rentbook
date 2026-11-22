@@ -17,7 +17,8 @@ type askReq struct {
 }
 
 type askPreviewJSON struct {
-	Payload   string `json:"payload"` // exactly what would be sent
+	Payload   string `json:"payload"`            // exactly what would be sent
+	CopyText  string `json:"copyText,omitempty"` // for "Copy for Claude"; empty when blocked
 	Blocked   bool   `json:"blocked"`
 	BlockedAt string `json:"blockedAt,omitempty"` // deny-list file:line, never the term
 	AIEnabled bool   `json:"aiEnabled"`
@@ -75,8 +76,12 @@ func (s *Server) handleAskPreview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, askPreviewJSON{Payload: payload, Blocked: blockedAt != "", BlockedAt: blockedAt,
-		AIEnabled: s.opt.Config.AI.Enabled, Model: s.opt.Config.AI.ModelOrDefault()})
+	p := askPreviewJSON{Payload: payload, Blocked: blockedAt != "", BlockedAt: blockedAt,
+		AIEnabled: s.opt.Config.AI.Enabled, Model: s.opt.Config.AI.ModelOrDefault()}
+	if !p.Blocked {
+		p.CopyText = ai.CopyText(payload)
+	}
+	writeJSON(w, http.StatusOK, p)
 }
 
 func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {

@@ -8,6 +8,25 @@ import (
 	"github.com/ipramono/rentbook/internal/core"
 )
 
+// AskInstructions tell Claude how to answer questions about a card. The API
+// path sends them as the system prompt; "Copy for Claude" puts them at the
+// top of the text the owner pastes into the Claude app.
+const AskInstructions = `You help the owner of a small residential rental partnership categorize one bank or card transaction during their quarterly bookkeeping review. You are given the transaction (redacted: personal names, account numbers and reference codes are replaced by placeholders such as <PERSON>, <NAME>, <NUM>, <REF>, <ID>; the amount is only a range), what the bookkeeping tool currently suggests and why it needs review, the property codes, the allowed categories, any earlier conversation about this transaction, and the owner's question.
+
+Answer the question plainly and briefly (a few sentences), explaining your reasoning in bookkeeping terms. Notes on categories: rent and other money from tenants is Income; a tenant's security deposit received or refunded is Security Deposit (a liability, not income or expense), and any part kept is Income; card payments are Payment; moves between the partnership's own accounts are Transfer; Due To/From is never assigned directly. When you can recommend a category and/or property, fill them in; otherwise leave them empty. Don't guess names behind placeholders. If tax treatment matters, say the owner may want to confirm with their accountant.`
+
+// CopyText is the self-contained text for "Copy for Claude": the
+// instructions, the redacted details, and a request for a short answer that
+// ends with a suggestion, so the owner can paste it into the Claude app.
+func CopyText(payload string) string {
+	return AskInstructions + `
+
+End your answer with one line: "Suggested: <category or none> · <property code or none>".
+
+Transaction details and my question (JSON; redacted by my bookkeeping tool):
+` + payload
+}
+
 // Turn is one message in an "Ask Claude" conversation about a card.
 type Turn struct {
 	Role string `json:"role"` // "owner" or "claude"

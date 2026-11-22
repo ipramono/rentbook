@@ -103,10 +103,6 @@ func (c *Client) Suggest(ctx context.Context, r ai.Request) (ai.Suggestion, erro
 
 var _ ai.Suggester = (*Client)(nil)
 
-const askPrompt = `You help the owner of a small residential rental partnership categorize one bank or card transaction during their quarterly bookkeeping review. You are given the transaction (redacted: personal names, account numbers and reference codes are replaced by placeholders such as <PERSON>, <NAME>, <NUM>, <REF>, <ID>; the amount is only a range), what the bookkeeping tool currently suggests and why it needs review, the property codes, the allowed categories, any earlier conversation about this transaction, and the owner's question.
-
-Answer the question plainly and briefly (a few sentences), explaining your reasoning in bookkeeping terms. Notes on categories: rent and other money from tenants is Income; a tenant's security deposit received or refunded is Security Deposit (a liability, not income or expense), and any part kept is Income; card payments are Payment; moves between the partnership's own accounts are Transfer; Due To/From is never assigned directly. When you can recommend a category and/or property, fill them in; otherwise leave them empty. Don't guess names behind placeholders. If tax treatment matters, say the owner may want to confirm with their accountant.`
-
 // Ask implements ai.Advisor. Each question is one self-contained request: the
 // conversation so far travels as text inside it, so no assistant turns (and
 // no thinking blocks) are replayed.
@@ -134,7 +130,7 @@ func (c *Client) Ask(ctx context.Context, r ai.AskRequest) (ai.AskReply, error) 
 	params := sdk.BetaMessageNewParams{
 		Model:     c.model,
 		MaxTokens: 8000,
-		System:    []sdk.BetaTextBlockParam{{Text: askPrompt}},
+		System:    []sdk.BetaTextBlockParam{{Text: ai.AskInstructions}},
 		Messages:  []sdk.BetaMessageParam{sdk.NewBetaUserMessage(sdk.NewBetaTextBlock(payload))},
 		OutputConfig: sdk.BetaOutputConfigParam{
 			Effort: sdk.BetaOutputConfigEffortMedium,

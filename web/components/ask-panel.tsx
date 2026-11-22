@@ -1,4 +1,4 @@
-import { Eye, Send, Sparkles } from "lucide-react";
+import { ClipboardCopy, ClipboardPaste, Eye, Send, Sparkles } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { postJSON, type AskPreview, type AskReply, type Turn } from "@/lib/api";
@@ -8,13 +8,38 @@ type Suggestion = { category: string; property: string; confidence: number };
 
 // "Ask Claude" about one card (SPEC.md §17.4). Nothing is sent without the
 // owner's click; the exact redacted text can be previewed first.
-export function AskPanel({ cardKey, aiEnabled, onApply }: { cardKey: string; aiEnabled: boolean; onApply: (s: { category?: string; property?: string }) => void }) {
+// parseSuggested reads the "Suggested: <category> · <property>" line that the
+// copied instructions ask Claude to end with.
+function parseSuggested(text: string, categories: string[], properties: string[]): Suggestion | undefined {
+  const m = text.match(/Suggested:\s*([^\n·|]+?)\s*[·|]\s*([^\n]+?)\s*$/im);
+  if (!m) return undefined;
+  const clean = (s: string) => s.replace(/[*_`"“”]/g, "").trim();
+  const cat = categories.find((c) => c.toLowerCase() === clean(m[1]).toLowerCase()) ?? "";
+  const prop = properties.find((p) => p.toLowerCase() === clean(m[2]).split(/\s/)[0].toLowerCase()) ?? "";
+  return cat || prop ? { category: cat, property: prop, confidence: NaN } : undefined;
+}
+
+export function AskPanel({
+  cardKey,
+  aiEnabled,
+  categories,
+  properties,
+  onApply,
+}: {
+  cardKey: string;
+  aiEnabled: boolean;
+  categories: string[];
+  properties: string[];
+  onApply: (s: { category?: string; property?: string }) => void;
+}) {
   const [turns, setTurns] = React.useState<Turn[]>([]);
   const [question, setQuestion] = React.useState("Why does this need review, and how would you categorize it?");
   const [preview, setPreview] = React.useState<AskPreview>();
   const [suggestion, setSuggestion] = React.useState<Suggestion>();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string>();
+  const [copied, setCopied] = React.useState(false);
+  const [pasted, setPasted] = React.useState("");
 
   const body = () => ({ key: cardKey, question, history: turns });
 
@@ -25,6 +50,28 @@ export function AskPanel({ cardKey, aiEnabled, onApply }: { cardKey: string; aiE
     } catch (e) {
       setError(String((e as Error).message));
     }
+  };
+  const copy = async () => {
+    setError(undefined);
+    try {
+      const p = await postJSON<AskPreview>("/ai/ask/preview", body());
+      setPreview(p);
+      if (!p.copyText) return; // blocked: the preview explains why
+      await navigator.clipboard.writeText(p.copyText);
+      setCopied(true);
+    } catch (e) {
+      setError(String((e as Error).message));
+    }
+  };
+  const usePasted = () => {
+    const answer = pasted.trim();
+    if (!answer) return;
+    setTurns((t) => [...t, { role: "owner", text: question }, { role: "claude", text: answer }]);
+    setSuggestion(parseSuggested(answer, categories, properties));
+    setPasted("");
+    setCopied(false);
+    setQuestion("");
+    setPreview(undefined);
   };
   const send = async () => {
     setBusy(true);
@@ -68,7 +115,7 @@ export function AskPanel({ cardKey, aiEnabled, onApply }: { cardKey: string; aiE
             Suggests {suggestion.category && <b>{suggestion.category}</b>}
             {suggestion.category && suggestion.property && " · "}
             {suggestion.property && <b>{suggestion.property}</b>}
-            <span className="text-xs text-muted-foreground"> (confidence {suggestion.confidence.toFixed(2)})</span>
+            {!Number.isNaN(suggestion.confidence) && <span className="text-xs text-muted-foreground"> (confidence {suggestion.confidence.toFixed(2)})</span>}
           </span>
           <Button size="sm" variant="outline" onClick={() => onApply({ category: suggestion.category || undefined, property: suggestion.property || undefined })}>
             Apply to card
@@ -88,14 +135,36 @@ export function AskPanel({ cardKey, aiEnabled, onApply }: { cardKey: string; aiE
         }}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={copy} disabled={!question.trim()} title="Copies the redacted text; paste it into the Claude app (included in your subscription)">
+          <ClipboardCopy className="h-4 w-4" /> Copy for Claude
+        </Button>
         <Button size="sm" variant="outline" onClick={showPreview} disabled={!question.trim()}>
-          <Eye className="h-4 w-4" /> Preview what&apos;s sent
+          <Eye className="h-4 w-4" /> Preview
         </Button>
-        <Button size="sm" onClick={send} disabled={busy || !aiEnabled || !question.trim() || preview?.blocked}>
-          <Send className="h-4 w-4" /> {busy ? "Asking…" : "Send"}
-        </Button>
-        {!aiEnabled && <span className="text-xs text-muted-foreground">AI is off: add `ai: {"{"} enabled: true {"}"}` to private/config.yaml and restart rentbook serve.</span>}
+        {aiEnabled && (
+          <Button size="sm" variant="outline" onClick={send} disabled={busy || !question.trim() || preview?.blocked} title="Sends via the Claude API (billed per use)">
+            <Send className="h-4 w-4" /> {busy ? "Asking…" : "Send via API"}
+          </Button>
+        )}
       </div>
+      {copied && (
+        <div className="mt-3 rounded-md bg-muted p-2">
+          <p className="text-xs">
+            Copied. Paste it into the Claude app or claude.ai. Then, optionally, paste Claude&apos;s answer here to keep it with this card and apply its suggestion.
+          </p>
+          <textarea
+            aria-label="Claude's answer"
+            className="mt-2 w-full rounded-md border border-border bg-background px-2 py-1"
+            rows={3}
+            placeholder="Paste Claude's answer (optional)"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+          />
+          <Button size="sm" variant="outline" className="mt-1" onClick={usePasted} disabled={!pasted.trim()}>
+            <ClipboardPaste className="h-4 w-4" /> Use this answer
+          </Button>
+        </div>
+      )}
       {preview && (
         <div className="mt-2">
           {preview.blocked && (
@@ -104,7 +173,9 @@ export function AskPanel({ cardKey, aiEnabled, onApply }: { cardKey: string; aiE
             </p>
           )}
           <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">{preview.payload}</pre>
-          <p className="mt-1 text-xs text-muted-foreground">Sent to {preview.model} only when you press Send.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {preview.aiEnabled ? `Copy it for the Claude app, or send it to ${preview.model} via the API.` : "Copy it for the Claude app. Nothing is sent by rentbook itself."}
+          </p>
         </div>
       )}
       {error && <p className="mt-2 text-xs text-warn">{error}</p>}

@@ -389,6 +389,8 @@ export default function ReviewPage() {
                 key={card.key}
                 cardKey={card.key}
                 aiEnabled={meta.aiEnabled}
+                categories={list.categories}
+                properties={meta.properties.map((p) => p.code)}
                 onApply={(sg) => setDraft({ ...draft, category: sg.category ?? draft.category, property: sg.property ?? draft.property })}
               />
             )}
