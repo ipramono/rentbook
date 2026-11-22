@@ -584,7 +584,8 @@ property or category accuracy on fixtures is < 100% or the false-confident rate 
 | 1 | Importer (3 formats, header-name mapping, dedupe), rules (§5.1–5.2), categorize, decisions, minimal `review`, `export`, `compare`, `rules check`, MO Map → `rules.yaml` seeding | Fixtures match golden labels; **M1: Q3 2026 comparison has zero unexplained diffs** |
 | 2 | Full review UX with rule proposal, AI suggester + redaction, `eval` in CI, `status` | `eval` runs in CI; AI off by default; redaction tests cover every pattern and the deny-list guard |
 | 3 | Payment matching, transfers, due-to/from, annual summary, `close`, late items | Q1–Q3 2026 cross-property items reproduced from real data; **M2: Q4 2026 closed with the tool** |
-| 4 | Web product (outline only, §16) | Specced after Phase 3 |
+| 4a | Local review UI: Go HTTP API + embedded Next.js UI over the same core, real data on the owner's machine only (§17) | See §17.8 |
+| 4b | Deployed product: Postgres store, Temporal close workflow, public AWS demo with generated fake data (outline, §16) | Specced after 4a |
 
 Phase 1 needs a minimal review, enough to resolve Q3 rows; the full review flow is Phase 2.
 
@@ -664,13 +665,143 @@ CI to pass, with no direct pushes.
 | AI redaction | Patterns + deny-list guard; minimal fields sent |
 | Decisions storage | SQLite, exportable to YAML |
 | Phase 4 | Deferred; open items listed only |
+| Phase 4a (2026-11-22) | Start a local UI before the Q4 close; no separate October CLI test. Screens: overview, drag & drop import, one-card review (filter for all rows) with inline rule proposals and an AI button, reconcile, export (copy tab-separated rows to paste at B5, plus CSV) and close. `rentbook serve` with the UI embedded, localhost only, laptop/desktop, Tailwind + shadcn/ui. Postgres/Temporal/AWS moved to 4b (§17). Partners review together over Zoom screen share (no separate partner access in 4a), helped by a "discuss on call" flag and a session summary. |
 | M1 result (2026-11-21) | Q3 2026: 76/76 rows match on property, category, amount, Ignore; all category totals equal. Info only: sheet's Ink card label typo ("2328") and Post Date on 6 Ink rows. |
 | FK scope | A property manager keeps FK's main books (out of v1). rentbook covers FK checking + FK's shared-card share (landscaping from Q3 2026). Empty quarters are normal (2026 Q2), and FK totals are labelled partial. |
 
 ## 16. Open items
 
-- **Phase 4** (outline): Go HTTP API and Postgres `Store` over the same core; Next.js +
-  TypeScript review UI; quarterly close as a Temporal workflow (import → categorize → wait for
-  human review → reconcile → export); public AWS demo with generated fake data; CI deploys on
-  merge. **To decide after Phase 3:** AWS hosting service, Temporal Cloud vs. self-hosted, demo
-  data reset, demo login.
+- **Phase 3 exit on real data:** reproduce Q1–Q2 2026 cross-property items. This needs those
+  quarters' card exports, rules for older inter-account transfers, and the Q1/Q2 tabs as CSV.
+- **Phase 4b** (outline): Postgres `Store` behind the same interface; the quarterly close as a
+  Temporal workflow (import → categorize → wait for human review → reconcile → export); public
+  AWS demo with generated fake data only; CI deploys on merge. **To decide before 4b:** AWS
+  hosting service, Temporal Cloud vs. self-hosted, demo data reset, demo login, e2e browser
+  tests.
+
+## 17. Phase 4a: local review UI
+
+**Owner decision (2026-11-22):** start the UI before the Q4 2026 close, not after it as the
+brief planned. Accuracy is already proven on Q3 2026 (§9 M1, 76/76), and the Phase 3 logic
+passes against the fixtures. A separate October CLI test was judged unnecessary; October
+data is the UI's first real input. The Q4 close (M2) happens in the UI in January.
+
+### 17.1 Scope
+
+In: a browser UI for the whole quarterly workflow, running **on the owner's Mac only**, over
+the existing core and SQLite store. Out (Phase 4b): Postgres, Temporal, AWS, any deployment,
+login, LAN access, phone layouts.
+
+### 17.2 Architecture
+
+```
+rentbook serve [--port 8787] [--no-open]
+  └─ internal/api      HTTP + JSON handlers: thin, like internal/cli (no business logic)
+  └─ internal/webui    embedded static UI (go:embed)
+web/                   Next.js + TypeScript, static export (output: "export"),
+                       Pages Router (no inline scripts, so the CSP can stay
+                       `script-src 'self'`), Tailwind + shadcn/ui; built by
+                       `make web` into internal/webui/dist
+```
+
+- One process and one command. `serve` opens the browser. There's no Node at runtime: Node is
+  needed only to build the UI.
+- The API calls the same packages as the CLI (`importer`, `categorize`, `rules`, `reconcile`,
+  `report`, `sheet`, `ai`, `redact`) and uses `store.Store`. The dependency-rule test is
+  extended so core packages never import `internal/api`.
+- `go build` and `go test` work **without Node**: `internal/webui/dist` holds a committed
+  placeholder page. The real build output is gitignored. CI runs `make web` (install, type-check,
+  lint, build) before the Go build.
+- Defaults are the same `private/` paths as the CLI (config, rules, DB, deny-lists).
+
+### 17.3 Local-only security (real financial data)
+
+- **Listens on `127.0.0.1` only.** It refuses requests whose `Host` isn't `localhost:<port>` or
+  `127.0.0.1:<port>` (DNS-rebinding protection).
+- **Cross-site protection:** every API call needs a per-launch random token. The server sets
+  it as a `SameSite=Strict` cookie when it serves the UI; the page reads it and echoes it in an
+  `X-Rentbook-Token` header. That header can't be sent cross-origin without a CORS preflight,
+  which the server never grants. State-changing calls also need a same-origin `Origin`. A
+  random website the owner visits can't read or drive the API.
+- **No network at runtime besides the Claude API** (only on an explicit AI click):
+  `Content-Security-Policy: default-src 'self'`, no CDNs, no external fonts (system font
+  stack), no analytics, Next.js telemetry off (`NEXT_TELEMETRY_DISABLED=1` in the Makefile and
+  CI).
+- UI tests, screenshots, demos and anything committed use **fixture data only**. Real data only
+  ever appears in the owner's own browser.
+
+### 17.4 Screens
+
+1. **Overview** (per quarter, quarter picker): what `status` shows. Counts per property,
+   needs review by reason, owner decisions, approximate amounts, AI-categorized, last
+   transaction per account (possible missing export), open/closed.
+2. **Import:** drag & drop CSV files. Each file is copied into `private/imports/<YYYY-MM-DD>/`,
+   then imported exactly as `rentbook import` (account detection, dedupe, categorize, deny-list
+   refresh). Per-file results are shown (read / new / already present, warnings, errors with
+   file:line). A file whose account can't be detected asks which account it is.
+3. **Review:** **one card at a time**, the default filter is "needs review", and a toggle shows
+   every row in the quarter. Each card shows the account, date, amount, description,
+   category/property/month with their source, review reasons and detail. Actions: accept,
+   category, property (buttons per property), month, note, skip, with keyboard shortcuts
+   (`a`, `c`, `p`, `m`, `n`, `s`, `←/→`). Saves after every card, exactly like CLI review
+   (explicit decisions). **Rule proposals inline after Accept** when the owner corrected
+   something: the proposed rule, the impact preview, and [Add rule] [Edit pattern] [This row
+   only]. Added rules apply to the rest of the queue immediately.
+   **AI:** an "Ask Claude about N rows" button, shown only when `ai.enabled`. It first shows the
+   exact redacted payloads and blocked count (dry run) and sends only on confirm. Suggestions
+   appear pre-filled on the cards.
+4. **Reconcile:** matched and unmatched card payments, non-designated payers, who owes whom per
+   property pair (opening, entries, closing), unpaid card shares (stale flagged), unpaired
+   transfers.
+5. **Export & close:** per property, **"Copy rows"** puts the ledger on the clipboard
+   **tab-separated** in the sheet's formats, to paste at cell B5 of the tab, plus a CSV download.
+   Totals, due-to/from and late items are downloadable. **Close quarter** has a confirmation
+   dialog, the same refusal and warnings as the CLI, and the annual summary for the quarter's
+   year.
+
+6. **Reviewing with partners (Zoom screen share).** The owner drives `rentbook serve` and
+   shares the screen; partners watch or use Zoom remote control. They don't get their own
+   access in 4a (the server is local-only by design).
+   - **"Discuss on call" flag:** while preparing, any card can be flagged with a short
+     question. A review filter shows only flagged cards, and the Overview counts them. A flag
+     doesn't resolve review; deciding a flagged card clears its flag (the question is kept with
+     the decision's note). Flags are stored in the DB (`flags` table: key, question,
+     created_at).
+   - **Session summary:** a page listing everything decided since this `rentbook serve` started
+     (or since a chosen date/time): decisions (row, what changed, note), rules added, and flags
+     resolved, with **Copy as text** for the owner's meeting notes or an email to partners. It
+     contains real data, so the owner decides where it goes; it's never written into the repo.
+
+Laptop/desktop layouts only.
+
+### 17.5 API (JSON, all under `/api`, same-origin)
+
+`GET /status?quarter=` · `POST /import` (multipart) · `GET /review?quarter=&all=` ·
+`POST /decisions` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
+`GET /export?quarter=&property=&format=tsv|csv` · `POST /close` · `GET /annual?year=` ·
+`POST /ai/preview` · `POST /ai/send` · `POST /flags` · `DELETE /flags/{key}` ·
+`GET /summary?since=`. Errors return JSON `{error}` with file:line when the
+input caused them.
+
+### 17.6 Dependencies (Phase 4a)
+
+Go: none new (stdlib `net/http`, `embed`). UI build only: Next.js, React, TypeScript,
+Tailwind CSS, shadcn/ui components (copied into `web/`, not a runtime package), and their
+direct peer dependencies. Versions are pinned in `web/package-lock.json`. Anything else needs
+owner approval.
+
+### 17.7 Testing
+
+- Go API tests (`httptest`) over the fixture pipeline for every endpoint. These include the
+  security checks: a foreign `Host`, a missing or wrong token, a cross-origin `Origin`, and
+  binding to a non-loopback address.
+- The UI is type-checked, linted and built in CI. Browser end-to-end tests are deferred to 4b.
+- `eval`, `make check` and the hooks are unchanged and must stay green.
+
+### 17.8 Exit criteria
+
+- The owner imports, reviews, reconciles and exports **October 2026** entirely in the UI, and
+  pastes the copied rows into the sheet.
+- CI builds the UI, embeds it, and runs the API tests including the security checks.
+- `rentbook serve` is reachable only from the owner's machine (tested).
+
