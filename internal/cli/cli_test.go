@@ -299,14 +299,14 @@ func TestStatus(t *testing.T) {
 	if code := Run(append([]string{"status", "--quarter", "2026Q1"}, common...), nil, &out, &errb); code != 0 {
 		t.Fatal(errb.String())
 	}
-	for _, want := range []string{"2026Q1 (open):", "needs review:        2 (no_rule 1, rule_conflict 1)", "last transaction per account:", "sp-checking"} {
+	for _, want := range []string{"2026Q1 (open):", "needs review:        2 (no_rule 1, rule_conflict 1)", "imported data per account:", "sp-checking"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out.String())
 		}
 	}
 	out.Reset()
 	Run(append([]string{"status", "--quarter", "2026Q3"}, common...), nil, &out, &errb)
-	if !strings.Contains(out.String(), "incomplete export?") {
+	if !strings.Contains(out.String(), "Amex 00303     <- no transactions imported for this quarter") || !strings.Contains(out.String(), "export ends early") {
 		t.Errorf("Q3 with no Q3 exports should warn about incomplete data:\n%s", out.String())
 	}
 }

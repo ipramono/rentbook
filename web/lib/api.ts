@@ -26,7 +26,7 @@ export type Meta = {
   latest: string;
   aiEnabled: boolean;
 };
-export type AccountStatus = { id: string; label: string; last?: string; gapDays: number; possiblyIncomplete: boolean };
+export type AccountStatus = { id: string; label: string; state: "ok" | "quiet" | "missing" | "none"; detail: string };
 export type Status = {
   quarter: string;
   closedAt?: string;
@@ -66,3 +66,17 @@ export function importFiles(files: File[], account?: string): Promise<ImportResu
   if (account) body.append("account", account);
   return api<ImportResult>("/import", { method: "POST", body });
 }
+
+export type Money = { cents: number; text: string };
+export type YearRow = { category: string; quarters: [Money, Money, Money, Money]; total: Money };
+export type YearProperty = { code: string; name: string; partial: boolean; scopeLabel?: string; rows: YearRow[]; net: YearRow };
+export type YearQuarter = {
+  quarter: string;
+  state: "empty" | "complete" | "incomplete" | "in_progress" | "closed";
+  transactions: number;
+  needsReview: number;
+  closedAt?: string;
+  missingAccounts?: string[];
+  quietAccounts?: string[];
+};
+export type Year = { year: number; years: number[]; quarters: [YearQuarter, YearQuarter, YearQuarter, YearQuarter]; properties: YearProperty[] };

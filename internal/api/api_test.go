@@ -199,3 +199,41 @@ func TestMetaAndStatus(t *testing.T) {
 		t.Errorf("bad quarter: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestYear(t *testing.T) {
+	s := newTestServer(t)
+	var y yearJSON
+	w := do(t, s, req{path: "/api/year?year=2026", token: s.Token()})
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if err := json.NewDecoder(w.Body).Decode(&y); err != nil {
+		t.Fatal(err)
+	}
+	if y.Year != 2026 || len(y.Properties) != 3 || len(y.Years) != 1 {
+		t.Fatalf("year = %+v", y)
+	}
+	// Q1 has rows needing review in the fixtures; Q4 has no data.
+	if y.Quarters[0].State != "incomplete" || y.Quarters[0].NeedsReview != 2 || y.Quarters[3].State != "empty" {
+		t.Errorf("quarters = %+v", y.Quarters)
+	}
+	// FK has no Q2 activity; categories with no activity are left out; net sums rows.
+	for _, p := range y.Properties {
+		var sum int64
+		for _, r := range p.Rows {
+			if r.Total.Cents == 0 && r.Quarters == [4]moneyJSON{money(0), money(0), money(0), money(0)} {
+				t.Errorf("%s %s: empty category should be omitted", p.Code, r.Category)
+			}
+			sum += r.Total.Cents
+		}
+		if sum != p.Net.Total.Cents {
+			t.Errorf("%s: net %d != sum of rows %d", p.Code, p.Net.Total.Cents, sum)
+		}
+		if p.Code == "FK" && (!p.Partial || p.Net.Quarters[1].Cents != 0) {
+			t.Errorf("FK: %+v", p)
+		}
+	}
+	if w := do(t, s, req{path: "/api/year?year=abc", token: s.Token()}); w.Code != 400 {
+		t.Errorf("bad year: %d", w.Code)
+	}
+}

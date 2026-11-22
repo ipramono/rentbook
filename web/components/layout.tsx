@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 const nav = [
   { href: "/", label: "Overview", ready: true },
+  { href: "/year/", label: "Year", ready: true },
   { href: "/import/", label: "Import", ready: true },
   { href: "/review/", label: "Review", ready: false },
   { href: "/reconcile/", label: "Reconcile", ready: false },

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"time"
 
 	"github.com/ipramono/rentbook/internal/categorize"
 	"github.com/ipramono/rentbook/internal/core"
@@ -15,6 +16,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/meta", s.handleMeta)
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("POST /api/import", s.handleImport)
+	mux.HandleFunc("GET /api/year", s.handleYear)
 }
 
 type propertyJSON struct {
@@ -69,11 +71,10 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 type accountStatusJSON struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	Last     string `json:"last,omitempty"` // MM/DD/YYYY of the latest transaction
-	GapDays  int    `json:"gapDays"`        // days between last transaction and quarter end
-	Possible bool   `json:"possiblyIncomplete"`
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	State  string `json:"state"` // ok | quiet | missing | none
+	Detail string `json:"detail"`
 }
 
 type statusJSON struct {
@@ -124,18 +125,10 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if at, ok := closed[q.String()]; ok {
 		out.ClosedAt = at.Format("01/02/2006")
 	}
+	now := time.Now()
 	for _, a := range s.opt.Config.Accounts {
-		as := accountStatusJSON{ID: a.ID, Label: a.SourceLabel}
-		if last, ok := st.LatestByAcct[a.ID]; ok {
-			as.Last = last.Format("01/02/2006")
-			if last.Before(st.QuarterEnd) {
-				as.GapDays = int(st.QuarterEnd.Sub(last).Hours() / 24)
-			}
-			as.Possible = as.GapDays > 7
-		} else {
-			as.Possible = true
-		}
-		out.Accounts = append(out.Accounts, as)
+		c := st.AccountCoverage(a.ID, now)
+		out.Accounts = append(out.Accounts, accountStatusJSON{ID: a.ID, Label: a.SourceLabel, State: c.State, Detail: c.Detail})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

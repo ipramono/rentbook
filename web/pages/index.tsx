@@ -117,22 +117,24 @@ export default function Overview() {
           </Card>
 
           <Card className="md:col-span-3">
-            <CardTitle>Last transaction per account</CardTitle>
+            <CardTitle>Imported data per account</CardTitle>
             <table className="mt-3 w-full text-sm">
               <tbody>
                 {status.accounts.map((a) => (
                   <tr key={a.id} className="border-t border-border">
                     <td className="py-2">{a.label}</td>
-                    <td className="py-2 tabular-nums text-muted-foreground">{a.last ?? "no data imported"}</td>
+                    <td className="py-2 text-muted-foreground">{a.detail}</td>
                     <td className="py-2 text-right">
-                      {a.possiblyIncomplete ? (
-                        <Link href="/import/" title="Import a newer export for this account">
+                      {a.state === "missing" || a.state === "none" ? (
+                        <Link href="/import/" title="Import an export covering this quarter">
                           <Badge tone="warn" className="hover:underline">
-                            {a.last ? `${a.gapDays} days before quarter end: quiet account, or incomplete export?` : "no data"} → import
+                            missing → import
                           </Badge>
                         </Link>
+                      ) : a.state === "quiet" ? (
+                        <Badge>check</Badge>
                       ) : (
-                        <Badge tone="ok">covers the quarter</Badge>
+                        <Badge tone="ok">covered</Badge>
                       )}
                     </td>
                   </tr>
