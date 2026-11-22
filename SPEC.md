@@ -663,6 +663,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
 | Ask Claude at no per-use cost (2026-11-22) | Default is "Copy for Claude": paste the redacted text into the Claude app (subscription); paste the answer back to apply it. The API Send stays optional. |
 | Ask Claude in review (2026-11-22) | Per-card chat: explanation + suggested category/property, "Apply to card", follow-ups; redacted, deny-list on the owner's text too, preview always available, sending only when AI is enabled. |
 | Security deposits (2026-11-22) | New non-P&L category **Security Deposit** (Ignore=TRUE) for deposits received and refunded; a kept portion is Income. No automatic rule (refunds usually go to a tenant's name). |
@@ -784,6 +785,20 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    owner may paste Claude's answer back: it joins the conversation (so the next copy includes it),
    and a final "Suggested: <category> · <property>" line, which the instructions ask for, offers
    "Apply to card". "Send via API" appears only when `ai.enabled`.
+   **Context (owner decision 2026-11-22):** every card question also carries the **5 most
+   similar categorized transactions** from the books (redacted, with category, property, month
+   and who decided; the owner's decisions rank first) and the owner's **house notes**
+   (`private/bookkeeping-notes.md`, gitignored). **"Context for Claude Project"** (Review screen;
+   `rentbook context` in the CLI) produces `rentbook-context.md` to upload as knowledge in a
+   Claude Project. It holds the conventions (public, from this spec), property profiles by code,
+   the house notes, and **every transaction in the books, redacted** (month, direction, amount
+   range, account type, masked description, category, property, decided by).
+   **Masking vs. refusing:** deny-listed terms in **bank-derived** text are replaced by
+   `<PRIVATE>` (card questions, similar rows, the pack, batch suggestions). Deny-listed terms in
+   **text the owner types** (question, conversation, notes) refuse the request, so the owner
+   notices. Every output is checked once more as a whole and refused on any remaining hit,
+   reporting file:line only. Redaction also masks Chase bill-pay payees that are people
+   (`ONLINE PAYMENT … TO <PERSON>`) and the whole `IND ID:` field up to `IND NAME:`.
 4. **Reconcile:** matched and unmatched card payments, non-designated payers, who owes whom per
    property pair (opening, entries, closing), unpaid card shares (stale flagged), unpaired
    transfers.

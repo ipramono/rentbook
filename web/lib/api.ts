@@ -121,3 +121,23 @@ export function postJSON<T>(path: string, body: unknown, method = "POST"): Promi
 export type Turn = { role: "owner" | "claude"; text: string };
 export type AskPreview = { payload: string; copyText?: string; blocked: boolean; blockedAt?: string; aiEnabled: boolean; model: string };
 export type AskReply = { reply: string; category: string; property: string; confidence: number; model: string };
+
+// downloadContext saves the redacted context pack for a Claude Project. On a
+// deny-list problem the server answers 409 with file:line hits instead.
+export async function downloadContext(): Promise<void> {
+  const m = document.cookie.match(/(?:^|; )rentbook_token=([^;]+)/);
+  const res = await fetch("/api/context", { headers: { "X-Rentbook-Token": m ? decodeURIComponent(m[1]) : "" }, credentials: "same-origin" });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string; hits?: string[] };
+    throw new ApiError([body.error ?? `HTTP ${res.status}`, body.hits?.length ? `(${body.hits.join(", ")})` : ""].join(" ").trim());
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "rentbook-context.md";
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

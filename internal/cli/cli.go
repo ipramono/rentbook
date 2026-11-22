@@ -26,6 +26,7 @@ commands:
   status [--quarter Q]         what's imported, what needs review, what may be missing
   review --quarter Q [--all]   resolve rows that need you, one at a time
   suggest [--dry-run]          optional: ask Claude about rows no rule matched (redacted; off by default)
+  context                      write the redacted bookkeeping context for a Claude Project
   denylist                     regenerate and show the automatic deny-list (also runs on import)
   export --quarter Q           write sheet-ready ledger and totals CSVs
   reconcile --quarter Q        card payments matched to checking; what is unmatched
@@ -68,6 +69,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runServe(args[1:], stdout, stderr)
 	case "trim":
 		err = runTrim(args[1:], stdout, stderr)
+	case "context":
+		err = runContext(args[1:], stdout, stderr)
 	case "report":
 		err = runReport(args[1:], stdout, stderr)
 	case "eval":

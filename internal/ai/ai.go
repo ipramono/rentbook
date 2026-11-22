@@ -158,6 +158,7 @@ func Run(ctx context.Context, cfg *config.Config, st store.Store, s Suggester, d
 			continue
 		}
 		req := BuildRequest(cfg, t)
+		req.Description = deny.Mask(req.Description) // bank-derived: mask deny-listed terms
 		payload, err := Marshal(req)
 		if err != nil {
 			return r, err

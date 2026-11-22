@@ -5,6 +5,7 @@ package redact
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -13,9 +14,13 @@ import (
 var (
 	// Zelle counterparty, up to the trailing reference code (or end).
 	zelleRe = regexp.MustCompile(`^(ZELLE PAYMENT (?:FROM|TO) )(.+?)((?:\s+\S*\d\S*)*)$`)
+	// Chase bill-pay: "ONLINE PAYMENT 123 TO <payee> 10/27".
+	billPayRe = regexp.MustCompile(`^(ONLINE PAYMENT \S+ TO )(.+?)(\s+\d\d/\d\d)?$`)
 	// ACH fields whose values identify people or accounts. IND NAME runs to
-	// the next field label or the end; the others are single tokens.
+	// the next field label or the end; IND ID runs to IND NAME (fixed-width
+	// fields can hold extra words); the others are single tokens.
 	indNameRe = regexp.MustCompile(`IND NAME:.*?(\s+TRN:|$)`)
+	indIDRe   = regexp.MustCompile(`IND ID:.*?\s(IND NAME:)`)
 	achIDRe   = regexp.MustCompile(`(ORIG ID|IND ID|TRACE#|EED|DESC DATE):\s*\S*`)
 	digitsRe  = regexp.MustCompile(`\d{4,}`)
 	// Mixed letter+digit codes (reference numbers), at least 6 characters.
@@ -35,6 +40,14 @@ func Description(descNorm string) string {
 		}
 		s = m[1] + party + m[3]
 	}
+	if m := billPayRe.FindStringSubmatch(s); m != nil {
+		party := m[2]
+		if !isBusiness(" " + party) {
+			party = "<PERSON>"
+		}
+		s = m[1] + party + m[3]
+	}
+	s = indIDRe.ReplaceAllString(s, "IND ID:<ID> $1")
 	s = indNameRe.ReplaceAllString(s, "IND NAME:<NAME>$1")
 	s = achIDRe.ReplaceAllString(s, "$1:<ID>")
 	// Mixed codes first, so "12345TC" becomes <REF> rather than "<NUM>TC".
@@ -130,6 +143,35 @@ func (d *DenyList) Len() int { return len(d.entries) }
 func (d *DenyList) Hit(text string) (int, bool) {
 	_, line, ok := d.HitWhere(text)
 	return line, ok
+}
+
+// Mask replaces every deny-listed entry in text with <PRIVATE>
+// (case-insensitive, any whitespace between words). It is used on text that
+// comes from bank data; text the owner types is refused instead, so they
+// notice.
+func (d *DenyList) Mask(text string) string {
+	for _, e := range d.entries {
+		re := regexp.MustCompile(`(?i)` + strings.Join(strings.Fields(regexp.QuoteMeta(e)), `\s+`))
+		text = re.ReplaceAllString(text, "<PRIVATE>")
+	}
+	return text
+}
+
+// AllHits lists every entry still present in text as "file:line" (never the
+// entry itself), for reports that must say exactly what to fix.
+func (d *DenyList) AllHits(text string) []string {
+	t := strings.ToUpper(strings.Join(strings.Fields(text), " "))
+	var out []string
+	for i, e := range d.entries {
+		if strings.Contains(t, e) {
+			f := d.files[i]
+			if f == "" {
+				f = "deny-list"
+			}
+			out = append(out, fmt.Sprintf("%s:%d", f, d.lines[i]))
+		}
+	}
+	return out
 }
 
 // HitWhere is Hit plus the file the entry came from.

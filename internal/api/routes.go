@@ -25,6 +25,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/flags/{key}", s.handleClearFlag)
 	mux.HandleFunc("POST /api/ai/ask/preview", s.handleAskPreview)
 	mux.HandleFunc("POST /api/ai/ask", s.handleAsk)
+	mux.HandleFunc("GET /api/context", s.handleContext)
 }
 
 type propertyJSON struct {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import * as React from "react";
 import { AskPanel } from "@/components/ask-panel";
+import { ContextButton } from "@/components/context-button";
 import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -204,6 +205,9 @@ export default function ReviewPage() {
             ))}
           </div>
         )}
+        <span className="ml-auto">
+          <ContextButton />
+        </span>
         {(q.property || q.reason) && (
           <Link href={{ query: { q: quarter, f: filter } }} className="text-sm text-primary underline">
             clear filter: {[q.property, q.reason && reasonLabel[q.reason as string]].filter(Boolean).join(", ")}

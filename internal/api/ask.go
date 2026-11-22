@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/ipramono/rentbook/internal/ai"
 	"github.com/ipramono/rentbook/internal/denyfiles"
+	"github.com/ipramono/rentbook/internal/store"
 )
 
 type askReq struct {
@@ -51,18 +54,20 @@ func (s *Server) buildAsk(r *http.Request) (ai.AskRequest, string, string, error
 			return ai.AskRequest{}, "", "", errors.New("malformed conversation")
 		}
 	}
-	t, _, err := s.find(r, req.Key)
-	if err != nil {
-		return ai.AskRequest{}, "", "", err
-	}
-	ar := ai.BuildAsk(s.opt.Config, t, req.History, q)
-	payload, err := ai.MarshalAsk(ar)
+	t, all, err := s.find(r, req.Key)
 	if err != nil {
 		return ai.AskRequest{}, "", "", err
 	}
 	deny, err := denyfiles.Load(s.opt.DenyDir)
 	if err != nil {
+		ar := ai.BuildAsk(s.opt.Config, t, all, s.notes(), req.History, q, nil)
+		payload, _ := ai.MarshalAsk(ar)
 		return ar, payload, "no deny-list", fmt.Errorf("%w", err)
+	}
+	ar := ai.BuildAsk(s.opt.Config, t, all, s.notes(), req.History, q, deny.Mask)
+	payload, err := ai.MarshalAsk(ar)
+	if err != nil {
+		return ai.AskRequest{}, "", "", err
 	}
 	if file, line, hit := deny.HitWhere(payload); hit {
 		return ar, payload, fmt.Sprintf("%s:%d", file, line), nil
@@ -115,4 +120,47 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		reply.Property = ""
 	}
 	writeJSON(w, http.StatusOK, askReplyJSON{AskReply: reply, Model: adv.Model()})
+}
+
+// notes reads the owner's house notes; missing is fine.
+func (s *Server) notes() string {
+	if s.opt.NotesPath == "" {
+		return ""
+	}
+	b, err := os.ReadFile(s.opt.NotesPath)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+type contextBlockedJSON struct {
+	Error string   `json:"error"`
+	Hits  []string `json:"hits"` // deny-list file:line, never the terms
+}
+
+// handleContext returns the redacted context pack for a Claude Project, or a
+// list of deny-list hits (file:line) if anything private would slip through.
+func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
+	txns, err := s.opt.Store.Transactions(r.Context(), store.Filter{})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	deny, err := denyfiles.Load(s.opt.DenyDir)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	pack := ai.BuildContext(s.opt.Config, txns, s.notes(), time.Now(), deny.Mask)
+	if hits := deny.AllHits(pack); len(hits) > 0 {
+		writeJSON(w, http.StatusConflict, contextBlockedJSON{
+			Error: "not produced: your notes file (bookkeeping-notes.md) contains deny-listed text; remove it and try again",
+			Hits:  hits,
+		})
+		return
+	}
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="rentbook-context-`+time.Now().Format("2006-01-02")+`.md"`)
+	_, _ = w.Write([]byte(pack))
 }

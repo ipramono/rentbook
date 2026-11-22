@@ -132,3 +132,57 @@ func TestAskFailsClosedWithoutDenyList(t *testing.T) {
 		t.Errorf("ask without a deny-list: %d calls=%d", w.Code, len(f.calls))
 	}
 }
+
+func TestAskIncludesSimilarAndNotes(t *testing.T) {
+	s, _, _ := askServer(t)
+	s.opt.NotesPath = filepath.Join(s.opt.DenyDir, "bookkeeping-notes.md")
+	_ = os.WriteFile(s.opt.NotesPath, []byte("Zelle from tenants is rent (Income)."), 0o600)
+	var key string
+	for _, c := range review(t, s, "quarter=2026Q2&filter=all").Cards {
+		if strings.HasPrefix(c.Description, "Zelle payment from") {
+			key = c.Key
+			break
+		}
+	}
+	w := post(t, s, "POST", "/api/ai/ask/preview", askReq{Key: key, Question: "Is this rent?"})
+	var p askPreviewJSON
+	_ = json.Unmarshal(w.Body.Bytes(), &p)
+	if !strings.Contains(p.Payload, `"similar_in_your_books":[{"description":"ZELLE PAYMENT FROM <PERSON> <REF>"`) || !strings.Contains(p.Payload, `"owner_notes":"Zelle from tenants is rent (Income)."`) {
+		t.Errorf("payload missing similar/notes:\n%s", p.Payload)
+	}
+}
+
+func TestContextDownload(t *testing.T) {
+	s, _, _ := askServer(t)
+	w := do(t, s, req{path: "/api/context", token: s.Token()})
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Disposition"), `attachment; filename="rentbook-context-`) || !strings.Contains(w.Body.String(), "## Transactions (redacted)") {
+		t.Fatalf("download: %d %q", w.Code, w.Header().Get("Content-Disposition"))
+	}
+	// A deny-listed term in the notes blocks the pack and says where.
+	s.opt.NotesPath = filepath.Join(s.opt.DenyDir, "bookkeeping-notes.md")
+	_ = os.WriteFile(s.opt.NotesPath, []byte("Unit 2 is rented to Zanzibar Fakename."), 0o600)
+	w = do(t, s, req{path: "/api/context", token: s.Token()})
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "denylist.txt:2") || strings.Contains(strings.ToUpper(w.Body.String()), "ZANZIBAR") {
+		t.Errorf("blocked pack: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(t, s, req{path: "/api/context"}); w.Code != 403 {
+		t.Errorf("context without token: %d", w.Code)
+	}
+}
+
+// Deny-listed text that comes from bank data is masked, not refused; text
+// the owner types (notes) is still refused.
+func TestDenyTermsInBankDataAreMasked(t *testing.T) {
+	s, _, key := askServer(t)
+	_ = os.WriteFile(filepath.Join(s.opt.DenyDir, "denylist.txt"), []byte("# test\nZanzibar Fakename\nZephyr Holdings\n"), 0o600)
+	w := post(t, s, "POST", "/api/ai/ask/preview", askReq{Key: key, Question: "What is this?"})
+	var p askPreviewJSON
+	_ = json.Unmarshal(w.Body.Bytes(), &p)
+	if p.Blocked || !strings.Contains(p.Payload, `"description":"<PRIVATE> <NUM>"`) || strings.Contains(strings.ToUpper(p.Payload), "ZEPHYR") {
+		t.Errorf("bank-derived deny term should be masked: %+v", p)
+	}
+	w = do(t, s, req{path: "/api/context", token: s.Token()})
+	if w.Code != 200 || strings.Contains(strings.ToUpper(w.Body.String()), "ZEPHYR") || !strings.Contains(w.Body.String(), "<PRIVATE>") {
+		t.Errorf("context pack should mask, not refuse: %d", w.Code)
+	}
+}

@@ -40,6 +40,7 @@ type Options struct {
 	ImportDir string            // where uploaded exports are copied
 	UI        fs.FS             // static UI files
 	Advisor   func() ai.Advisor // Claude client for "Ask Claude"; nil disables sending
+	NotesPath string            // owner's house notes (private/bookkeeping-notes.md), optional
 }
 
 // Server is the local HTTP server.

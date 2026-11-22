@@ -96,6 +96,7 @@ export function AskPanel({
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
         Only a redacted version is sent: names, account numbers and exact amounts are masked, and your private deny-list is checked. Please don&apos;t type names.
+        For answers that know your whole book, paste into a Claude Project that has the file from &quot;Context for Claude Project&quot; (top right).
       </p>
 
       {turns.length > 0 && (

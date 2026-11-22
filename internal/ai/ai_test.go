@@ -96,8 +96,20 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Eligible != 2 || res.Sent != 1 || res.Saved != 1 || res.Blocked != 1 || len(f.calls) != 1 {
+	// The deny-listed business name comes from bank data: it is masked and
+	// the row is sent, never with the name in it.
+	if res.Eligible != 2 || res.Sent != 2 || res.Saved != 2 || res.Blocked != 0 || len(f.calls) != 2 {
 		t.Fatalf("result %+v, calls %d", res, len(f.calls))
+	}
+	masked := false
+	for _, c := range f.calls {
+		if strings.Contains(strings.ToUpper(c.Description), "QUENTIN") {
+			t.Errorf("deny-listed name reached the suggester: %q", c.Description)
+		}
+		masked = masked || strings.Contains(c.Description, "<PRIVATE>")
+	}
+	if !masked {
+		t.Error("expected the deny-listed name to be masked as <PRIVATE>")
 	}
 	for _, e := range res.Errors {
 		if strings.Contains(strings.ToUpper(e), "QUENTIN") {
@@ -109,11 +121,11 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.AIApplied != 1 {
-		t.Errorf("AIApplied = %d, want 1", sum.AIApplied)
+	if sum.AIApplied != 2 {
+		t.Errorf("AIApplied = %d, want 2", sum.AIApplied)
 	}
 	again, _ := ai.Run(ctx, cfg, st, f, deny(t, "Quentin Placeholder\n"), ai.Options{MaxRows: 10})
-	if again.Sent != 0 || len(f.calls) != 1 {
+	if again.Sent != 0 || len(f.calls) != 2 {
 		t.Errorf("already-suggested rows must not be re-sent: %+v", again)
 	}
 }

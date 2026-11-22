@@ -314,6 +314,10 @@ var achBoilerplate = map[string]bool{
 
 // similarity is the Jaccard index of the meaningful words of two descriptions:
 // words containing digits (reference numbers) and ACH labels are ignored.
+// Similarity is the share of meaningful words two descriptions have in
+// common (0..1), ignoring reference numbers and ACH field labels.
+func Similarity(a, b string) float64 { return similarity(a, b) }
+
 func similarity(a, b string) float64 {
 	ta, tb := tokens(a), tokens(b)
 	if len(ta) == 0 && len(tb) == 0 {

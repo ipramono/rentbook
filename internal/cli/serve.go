@@ -53,7 +53,8 @@ func runServe(args []string, stdout, stderr io.Writer) error {
 	srv, err := api.New(api.Options{
 		Config: c.cfg, Rules: c.rules, RulesPath: *rulesPath, Store: c.st,
 		DenyDir: *denyDir, ImportDir: filepath.Join(filepath.Dir(*dbPath), "imports"), UI: webui.FS(),
-		Advisor: func() ai.Advisor { return anthropic.New(cfg.AI.ModelOrDefault(), cfg.AI.FallbacksEnabled()) },
+		Advisor:   func() ai.Advisor { return anthropic.New(cfg.AI.ModelOrDefault(), cfg.AI.FallbacksEnabled()) },
+		NotesPath: filepath.Join(*denyDir, "bookkeeping-notes.md"),
 	})
 	if err != nil {
 		return err
