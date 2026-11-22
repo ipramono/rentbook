@@ -14,6 +14,7 @@ var corePackages = []string{"core", "importer", "rules", "categorize", "reconcil
 
 var forbidden = []string{
 	module + "/internal/cli",
+	module + "/internal/api",
 	module + "/internal/store/sqlite",
 	module + "/internal/ai/anthropic",
 	"github.com/anthropics/",

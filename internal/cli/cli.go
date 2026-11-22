@@ -19,6 +19,7 @@ const usage = `usage: rentbook <command> [flags]
 
 commands:
   version                      print the version
+  serve                        open the review UI in your browser (this computer only)
   import [--account id] FILES  import bank/card CSV exports (dedupes overlaps)
   rules check                  validate the rules file (and usage, if a database exists)
   categorize                   re-run rules over all transactions (after editing rules)
@@ -62,6 +63,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runReconcile(args[1:], stdout, stderr)
 	case "close":
 		err = runClose(args[1:], stdout, stderr)
+	case "serve":
+		err = runServe(args[1:], stdout, stderr)
 	case "report":
 		err = runReport(args[1:], stdout, stderr)
 	case "eval":

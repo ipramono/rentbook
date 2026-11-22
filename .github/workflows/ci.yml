@@ -24,6 +24,15 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build UI (type-check, lint, build, CSP check)
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: make web
+
       - name: Install gitleaks
         run: |
           curl -sSfL -o /tmp/gitleaks.tgz \
