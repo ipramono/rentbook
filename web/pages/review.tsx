@@ -28,6 +28,7 @@ export default function ReviewPage() {
   const [busy, setBusy] = React.useState(false);
   const [flagging, setFlagging] = React.useState<string>();
   const [asking, setAsking] = React.useState(false);
+  const [finished, setFinished] = React.useState(false);
   const catRef = React.useRef<HTMLSelectElement>(null);
   const monthRef = React.useRef<HTMLInputElement>(null);
   const noteRef = React.useRef<HTMLInputElement>(null);
@@ -54,6 +55,7 @@ export default function ReviewPage() {
         setIdx(i);
         setDraft(l.cards[i] ? draftOf(l.cards[i]) : undefined);
         setProposals([]);
+        setFinished(false);
       }, (e) => setError(String(e.message))),
     [query],
   );
@@ -64,7 +66,13 @@ export default function ReviewPage() {
   const card = list?.cards[idx];
   const go = React.useCallback(
     (to: number) => {
-      if (!list || to < 0 || to >= list.cards.length) return;
+      if (!list || to < 0) return;
+      if (to >= list.cards.length) {
+        setFinished(true);
+        setProposals([]);
+        return;
+      }
+      setFinished(false);
       setIdx(to);
       setDraft(draftOf(list.cards[to]));
       setProposals([]);
@@ -113,8 +121,10 @@ export default function ReviewPage() {
     setProposals(left);
     if (added) setMessage(`Rule added: ${added}`);
     if (left.length === 0) {
-      if (added) void load(list?.cards[idx + 1]?.key);
-      else go(idx + 1);
+      if (added) {
+        const next = list?.cards[idx + 1]?.key;
+        void load(next).then(() => !next && setFinished(true));
+      } else go(idx + 1);
     }
   };
 
@@ -163,6 +173,7 @@ export default function ReviewPage() {
   };
 
   const decided = card && card.reasons.length === 0 && card.categorySource === "decision";
+  const left = list ? list.cards.filter((c) => c.reasons.length > 0).length : 0;
 
   return (
     <Layout entity={meta?.entity}>
@@ -213,20 +224,45 @@ export default function ReviewPage() {
         </Card>
       )}
 
-      {card && draft && meta && list && (
+      {finished && list && list.cards.length > 0 && (
+        <Card className="max-w-3xl">
+          <p className="flex items-center gap-2 text-lg font-medium">
+            <Check className="h-5 w-5 text-ok" />
+            {left === 0 ? `All done for ${list.quarter}.` : `End of the list. ${left} card${left === 1 ? "" : "s"} still need${left === 1 ? "s" : ""} a decision.`}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {left > 0 && (
+              <Button
+                onClick={() => {
+                  const first = list.cards.findIndex((c) => c.reasons.length > 0);
+                  go(first);
+                }}
+              >
+                Go to the first undecided card
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => go(0)}>
+              Start over from card 1
+            </Button>
+            <Link href={{ pathname: "/", query: { q: list.quarter } }} className="self-center px-2 text-sm text-primary underline">
+              Back to the overview
+            </Link>
+          </div>
+        </Card>
+      )}
+
+      {!finished && card && draft && meta && list && (
         <>
-          <div className="mb-2 flex items-center justify-between text-sm text-muted-foreground">
-            <span>
-              {idx + 1} of {list.cards.length}
-            </span>
-            <span className="flex gap-1">
-              <Button variant="ghost" size="sm" onClick={() => go(idx - 1)} disabled={idx === 0} title="Previous (←)">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => go(idx + 1)} disabled={idx >= list.cards.length - 1} title="Next (→)">
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </span>
+          <div className="mb-3 max-w-3xl">
+            <div className="mb-1 flex justify-between text-sm text-muted-foreground">
+              <span>
+                Card {idx + 1} of {list.cards.length}
+              </span>
+              <span>{left === 0 ? "nothing left to decide" : `${left} left to decide`}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={list.cards.length} aria-valuenow={idx + 1}>
+              <div className="h-full bg-primary transition-all" style={{ width: `${((idx + 1) / list.cards.length) * 100}%` }} />
+            </div>
           </div>
 
           <Card className="max-w-3xl">
@@ -365,13 +401,30 @@ export default function ReviewPage() {
                 ))}
               </div>
             ) : (
-              <div className="mt-6 flex flex-wrap gap-2">
-                <Button onClick={accept} disabled={busy}>
-                  <Check className="h-4 w-4" /> Accept <kbd className="text-xs opacity-70">a</kbd>
+              <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                <Button variant="ghost" onClick={() => go(idx - 1)} disabled={idx === 0} title="Previous card (←)">
+                  <ArrowLeft className="h-4 w-4" /> Back
                 </Button>
-                <Button variant="outline" onClick={() => go(idx + 1)} disabled={idx >= list.cards.length - 1}>
-                  Skip <kbd className="text-xs text-muted-foreground">s</kbd>
-                </Button>
+                {decided ? (
+                  <>
+                    <Button variant="outline" onClick={accept} disabled={busy} title="Save your changes to this card (a)">
+                      <Check className="h-4 w-4" /> Save changes
+                    </Button>
+                    <Button onClick={() => go(idx + 1)} title="Next card (→)">
+                      Next <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button onClick={accept} disabled={busy} title="Save and go to the next card (a)">
+                      <Check className="h-4 w-4" /> Accept &amp; next <kbd className="text-xs opacity-70">a</kbd>
+                    </Button>
+                    <Button variant="outline" onClick={() => go(idx + 1)} title="Leave this card for later (s or →)">
+                      Skip <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </>
+                )}
+                <span className="mx-1 h-5 w-px bg-border" aria-hidden />
                 {!card.flagged && flagging === undefined && (
                   <Button variant="ghost" onClick={() => setFlagging("")}>
                     <Flag className="h-4 w-4" /> Discuss on call <kbd className="text-xs text-muted-foreground">f</kbd>
