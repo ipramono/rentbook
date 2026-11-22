@@ -161,6 +161,23 @@ func (s *Store) Flags(_ context.Context) (map[string]core.Flag, error) {
 	return out, nil
 }
 
+// DeleteBefore implements store.Store.
+func (s *Store) DeleteBefore(_ context.Context, t time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for k, x := range s.txns {
+		if x.Date.Before(t) {
+			delete(s.txns, k)
+			delete(s.decisions, k)
+			delete(s.suggestions, k)
+			delete(s.flags, k)
+			n++
+		}
+	}
+	return n, nil
+}
+
 // CloseQuarter implements store.Store.
 func (s *Store) CloseQuarter(_ context.Context, q core.Quarter, at time.Time) error {
 	s.mu.Lock()

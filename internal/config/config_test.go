@@ -63,3 +63,21 @@ func TestHeaderWithHashSurvivesYAML(t *testing.T) {
 		t.Errorf("check column = %q, want %q (quote it in YAML)", got, "Check or Slip #?")
 	}
 }
+
+func TestBooksStart(t *testing.T) {
+	base := "properties: [{code: SP, name: A}]\n"
+	c, err := Parse([]byte("books_start: 2026-01-01\n" + base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := c.Start(); !ok || s.Format("2006-01-02") != "2026-01-01" {
+		t.Errorf("Start = %v %v", s, ok)
+	}
+	if _, err := Parse([]byte("books_start: Jan 2026\n" + base)); err == nil || !strings.Contains(err.Error(), "books_start") {
+		t.Errorf("bad date: %v", err)
+	}
+	c, _ = Parse([]byte(base))
+	if _, ok := c.Start(); ok {
+		t.Error("no books_start should mean no start")
+	}
+}

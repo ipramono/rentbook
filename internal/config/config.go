@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,6 +16,7 @@ import (
 // Config is the top-level configuration file.
 type Config struct {
 	Entity     Entity            `yaml:"entity"`
+	BooksStart string            `yaml:"books_start,omitempty"` // YYYY-MM-DD; earlier rows are not kept
 	Properties []Property        `yaml:"properties"`
 	Accounts   []Account         `yaml:"accounts"`
 	Formats    map[string]Format `yaml:"formats"`
@@ -156,6 +158,11 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	if c.BooksStart != "" {
+		if _, err := time.Parse("2006-01-02", c.BooksStart); err != nil {
+			add("books_start must look like 2026-01-01, got %q", c.BooksStart)
+		}
+	}
 	if c.AI.Threshold < 0 || c.AI.Threshold > 1 {
 		add("ai.threshold must be between 0 and 1, got %v", c.AI.Threshold)
 	}
@@ -200,6 +207,16 @@ func (c *Config) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Start returns the books start date, if one is configured. Rows dated
+// before it are skipped on import and can be removed with rentbook trim.
+func (c *Config) Start() (time.Time, bool) {
+	if c.BooksStart == "" {
+		return time.Time{}, false
+	}
+	t, err := time.Parse("2006-01-02", c.BooksStart)
+	return t, err == nil
 }
 
 // Account returns the account with the given id.

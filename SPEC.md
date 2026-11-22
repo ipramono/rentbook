@@ -144,6 +144,15 @@ formats:
 - Amounts are parsed into cents. A value that doesn't parse is an error that names the file and
   line. Malformed rows are never silently skipped.
 
+### 4.1a Books start
+
+Optional `books_start: YYYY-MM-DD` in the config. Rows dated before it are **skipped on import**
+and reported as "N before the books start (skipped)", so a full-history bank export never
+brings back older years. `rentbook trim` reports how many stored rows are dated earlier, per
+account; `trim --yes` removes them together with their decisions, AI suggestions and flags, then
+re-runs categorization. Back up the database first. A period override into an earlier month
+(e.g. a January row booked to December) is still allowed; it then shows as a late item.
+
 ### 4.2 File → account
 
 `rentbook import [--account <id>] <files…>`. Without `--account`, the file name is matched
@@ -651,6 +660,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Books start (2026-11-22) | Owner set the books to start 2026-01-01: earlier rows are skipped on import and the 2024–2025 rows already stored were removed with `rentbook trim --yes`, after a database backup. |
 | Card payment allocation | A payment covers earlier-month charges before same-month ones (statement); within that, the payer's own share first, then the one property whose oldest charges it exactly sums to, otherwise oldest-first (found by the Phase 3 fixtures, 2026-11-21) |
 | Card timing | Running totals per property per card. Underpaid = unpaid balance (not a debt); overpaid = covered another property's oldest unpaid charges. Stale unpaid > 60 days flagged. |
 | Review UX | Line prompts; rule proposals the owner confirms |

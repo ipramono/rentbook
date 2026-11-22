@@ -16,6 +16,7 @@ type FileReport struct {
 	File      string
 	AccountID string
 	Stats     store.ImportStats
+	Skipped   int // rows dated before the books start (config books_start), not imported
 	Warnings  []string
 }
 
@@ -34,6 +35,18 @@ func ImportFile(ctx context.Context, cfg *config.Config, st store.Store, account
 	if err != nil {
 		return nil, err
 	}
+	skipped := 0
+	if start, ok := cfg.Start(); ok {
+		kept := res.Transactions[:0]
+		for _, t := range res.Transactions {
+			if t.Date.Before(start) {
+				skipped++
+				continue
+			}
+			kept = append(kept, t)
+		}
+		res.Transactions = kept
+	}
 	sum := sha256.Sum256(data)
 	stats, err := st.Import(ctx, store.ImportBatch{
 		AccountID: accountID, File: res.File, FileSHA256: hex.EncodeToString(sum[:]), ImportedAt: now,
@@ -41,5 +54,5 @@ func ImportFile(ctx context.Context, cfg *config.Config, st store.Store, account
 	if err != nil {
 		return nil, err
 	}
-	return &FileReport{File: res.File, AccountID: accountID, Stats: stats, Warnings: res.Warnings}, nil
+	return &FileReport{File: res.File, AccountID: accountID, Stats: stats, Skipped: skipped, Warnings: res.Warnings}, nil
 }

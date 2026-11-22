@@ -6,6 +6,9 @@ entity:
   code: DEMO
   name: Demo Partnership
 
+# books_start: 2026-01-01   # optional: rows dated earlier are skipped on import;
+#                           # `rentbook trim --yes` removes ones already stored
+
 properties:
   - { code: SP, name: Property A }
   - { code: WW, name: Property B }

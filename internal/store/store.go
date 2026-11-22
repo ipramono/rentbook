@@ -56,6 +56,9 @@ type Store interface {
 	ClearFlag(ctx context.Context, key string) error
 	// Flags returns every flag, by key.
 	Flags(ctx context.Context) (map[string]core.Flag, error)
+	// DeleteBefore removes transactions dated before t, with their decisions,
+	// AI suggestions and flags. It returns how many transactions were removed.
+	DeleteBefore(ctx context.Context, t time.Time) (int, error)
 	// CloseQuarter marks a quarter closed (idempotent; keeps the first close time).
 	CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error
 	// ClosedQuarters returns closed quarters ("2026Q3") and when they were closed.

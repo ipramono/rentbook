@@ -579,3 +579,46 @@ func setPeriod(t *testing.T, db, date string, amount core.Money, period string) 
 	}
 	t.Fatalf("no row on %s for %d", date, amount)
 }
+
+// TestBooksStartAndTrim: rows before books_start are skipped on import and
+// removed (with their decisions) by trim --yes; a dry run removes nothing.
+func TestBooksStartAndTrim(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "r.db")
+	base, _ := os.ReadFile("../../examples/config.yaml")
+	noStart := filepath.Join(dir, "a.yaml")
+	withStart := filepath.Join(dir, "b.yaml")
+	_ = os.WriteFile(noStart, base, 0o600)
+	_ = os.WriteFile(withStart, append([]byte("books_start: 2026-04-01\n"), base...), 0o600)
+	run := func(cfg string, args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		common := []string{"--config", cfg, "--rules", "../../examples/rules.yaml", "--db", db}
+		full := append(append([]string{args[0]}, common...), args[1:]...)
+		code := Run(full, nil, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	q1, _ := filepath.Glob("../../testdata/fixtures/exports/chase0101_2026Q*.csv")
+	if code, _, errs := run(noStart, append([]string{"import"}, q1...)...); code != 0 {
+		t.Fatal(errs)
+	}
+	if code, _, errs := run(noStart, "trim"); code != 1 || !strings.Contains(errs, "no books_start") {
+		t.Errorf("trim without books_start: %d %s", code, errs)
+	}
+	code, out, _ := run(withStart, "trim")
+	if code != 0 || !strings.Contains(out, "dated before the books start (04/01/2026)") || !strings.Contains(out, "nothing removed") {
+		t.Fatalf("dry run: %d\n%s", code, out)
+	}
+	code, out, _ = run(withStart, "trim", "--yes")
+	if code != 0 || !strings.Contains(out, "removed 23 transactions") { // sp-checking rows before April
+		t.Fatalf("trim --yes: %d\n%s", code, out)
+	}
+	if _, out, _ := run(withStart, "trim"); !strings.Contains(out, "0 of ") {
+		t.Errorf("after trim:\n%s", out)
+	}
+	// Re-importing the full history skips what is before the start.
+	_, out, _ = run(withStart, append([]string{"import"}, q1...)...)
+	// The Q1 export runs into early April: 3 of its rows are after the start.
+	if !strings.Contains(out, "chase0101_2026Q1.csv -> sp-checking: 26 read, 0 new, 3 already present, 23 before the books start (skipped)") {
+		t.Errorf("re-import should skip pre-start rows:\n%s", out)
+	}
+}

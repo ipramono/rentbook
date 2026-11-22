@@ -146,7 +146,10 @@ export default function ImportPage() {
                         <span>{r.warnings.join("; ")}</span>
                       </span>
                     ) : (
-                      <CheckCircle2 className="h-4 w-4 text-ok" />
+                      <span className="flex items-center gap-1 text-muted-foreground">
+                        <CheckCircle2 className="h-4 w-4 text-ok" />
+                        {r.skipped > 0 && `${r.skipped} before the books start (skipped)`}
+                      </span>
                     )}
                   </td>
                 </tr>

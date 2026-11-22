@@ -344,6 +344,31 @@ func (s *Store) Flags(ctx context.Context) (map[string]core.Flag, error) {
 	return out, rows.Err()
 }
 
+// DeleteBefore implements store.Store. It runs in one transaction.
+func (s *Store) DeleteBefore(ctx context.Context, t time.Time) (n int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	day := t.Format(core.DateLayout)
+	for _, table := range []string{"decisions", "ai_suggestions", "flags"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE key IN (SELECT key FROM transactions WHERE date < ?)`, day); err != nil {
+			return 0, err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM transactions WHERE date < ?`, day)
+	if err != nil {
+		return 0, err
+	}
+	affected, _ := res.RowsAffected()
+	return int(affected), tx.Commit()
+}
+
 // CloseQuarter implements store.Store.
 func (s *Store) CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO closed_quarters (quarter, closed_at) VALUES (?, ?) ON CONFLICT(quarter) DO NOTHING`,

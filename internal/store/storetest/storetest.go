@@ -184,6 +184,32 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("delete before", func(t *testing.T) {
+		s := newStore(t)
+		old := tx("acct-a", time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC), -1, "OLD", 1, nil)
+		edge := tx("acct-a", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), -1, "EDGE", 1, nil)
+		if _, err := s.Import(ctx, batch, []core.Transaction{old, edge}); err != nil {
+			t.Fatal(err)
+		}
+		_ = s.SaveDecision(ctx, core.Decision{Key: old.Key, Category: core.Admin, DecidedAt: time.Unix(0, 0)})
+		_ = s.SaveSuggestion(ctx, core.Suggestion{Key: old.Key, Category: core.Admin, CreatedAt: time.Unix(0, 0)})
+		_ = s.SetFlag(ctx, core.Flag{Key: old.Key, CreatedAt: time.Unix(0, 0)})
+		n, err := s.DeleteBefore(ctx, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		if err != nil || n != 1 {
+			t.Fatalf("deleted %d, %v; want 1", n, err)
+		}
+		left, _ := s.Transactions(ctx, store.Filter{})
+		if len(left) != 1 || left[0].Key != edge.Key {
+			t.Errorf("left = %+v (the start date itself must stay)", left)
+		}
+		d, _ := s.Decisions(ctx)
+		sg, _ := s.Suggestions(ctx)
+		fl, _ := s.Flags(ctx)
+		if len(d)+len(sg)+len(fl) != 0 {
+			t.Errorf("attached rows not removed: %d %d %d", len(d), len(sg), len(fl))
+		}
+	})
+
 	t.Run("closed quarters", func(t *testing.T) {
 		s := newStore(t)
 		q := core.Quarter{Year: 2025, Q: 4}

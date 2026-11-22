@@ -44,6 +44,7 @@ type importFileJSON struct {
 	Read         int      `json:"read"`
 	New          int      `json:"new"`
 	Present      int      `json:"present"`
+	Skipped      int      `json:"skipped"` // before the books start
 	Warnings     []string `json:"warnings,omitempty"`
 	Error        string   `json:"error,omitempty"`
 	NeedsAccount bool     `json:"needsAccount,omitempty"` // name matched no account: ask the owner
@@ -129,7 +130,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 			out.Files = append(out.Files, res)
 			continue
 		}
-		res.Read, res.New, res.Present, res.Warnings = rep.Stats.Read, rep.Stats.New, rep.Stats.Present, rep.Warnings
+		res.Read, res.New, res.Present, res.Skipped, res.Warnings = rep.Stats.Read+rep.Skipped, rep.Stats.New, rep.Stats.Present, rep.Skipped, rep.Warnings
 		if saved, err := keepCopy(day, name, data); err == nil {
 			res.SavedAs = saved
 		} else {

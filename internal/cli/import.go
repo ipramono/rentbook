@@ -64,8 +64,12 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 			failed++
 			continue
 		}
-		fmt.Fprintf(stdout, "%s -> %s: %d read, %d new, %d already present\n",
-			rep.File, rep.AccountID, rep.Stats.Read, rep.Stats.New, rep.Stats.Present)
+		fmt.Fprintf(stdout, "%s -> %s: %d read, %d new, %d already present",
+			rep.File, rep.AccountID, rep.Stats.Read+rep.Skipped, rep.Stats.New, rep.Stats.Present)
+		if rep.Skipped > 0 {
+			fmt.Fprintf(stdout, ", %d before the books start (skipped)", rep.Skipped)
+		}
+		fmt.Fprintln(stdout)
 		for _, w := range rep.Warnings {
 			fmt.Fprintln(stdout, "  warning:", w)
 		}

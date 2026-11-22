@@ -47,6 +47,7 @@ export type ImportFileResult = {
   read: number;
   new: number;
   present: number;
+  skipped: number;
   warnings?: string[];
   error?: string;
   needsAccount?: boolean;

@@ -31,6 +31,7 @@ commands:
   reconcile --quarter Q        card payments matched to checking; what is unmatched
   compare --quarter Q          diff the tool's books against the hand-made sheet tabs
   close --quarter Q            mark a quarter closed (refuses while rows need review)
+  trim [--yes]                 remove stored rows dated before books_start
   report annual --year Y       property x quarter x category summary CSV
   eval                         score the pipeline against the fixtures' golden labels
   fixtures gen --out DIR       generate fake exports + golden labels
@@ -65,6 +66,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runClose(args[1:], stdout, stderr)
 	case "serve":
 		err = runServe(args[1:], stdout, stderr)
+	case "trim":
+		err = runTrim(args[1:], stdout, stderr)
 	case "report":
 		err = runReport(args[1:], stdout, stderr)
 	case "eval":
