@@ -24,7 +24,7 @@ func run(t *testing.T, rulesYAML string) Report {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Run(context.Background(), cfg, eng, "../../testdata/fixtures", 2)
+	r, err := Run(context.Background(), cfg, eng, "../../testdata/fixtures", 3)
 	if err != nil {
 		t.Fatal(err)
 	}

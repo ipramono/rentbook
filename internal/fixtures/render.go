@@ -78,6 +78,9 @@ func Generate(cfg *config.Config, seed uint64, outDir string) (Result, error) {
 		res.Files = append(res.Files, name)
 		res.Rows += files[name].rows
 	}
+	if err := os.WriteFile(filepath.Join(outDir, "golden-crossprop.csv"), g.crossCSV(), 0o644); err != nil {
+		return Result{}, err
+	}
 	if err := os.WriteFile(filepath.Join(outDir, "golden.csv"), golden, 0o644); err != nil {
 		return Result{}, err
 	}
@@ -270,4 +273,19 @@ func (g *gen) decisionsYAML(firstSeen map[string]string) []byte {
 		fmt.Fprintf(&b, "    note: %q\n", t.decision)
 	}
 	return []byte(b.String())
+}
+
+// CrossHeader is the header of golden-crossprop.csv.
+var CrossHeader = []string{"date", "kind", "owed_by", "owed_to", "amount", "note"}
+
+func (g *gen) crossCSV() []byte {
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	_ = w.Write(CrossHeader)
+	sort.SliceStable(g.crossprop, func(i, j int) bool { return g.crossprop[i].date.Before(g.crossprop[j].date) })
+	for _, e := range g.crossprop {
+		_ = w.Write([]string{e.date.Format("2006-01-02"), e.kind, e.owedBy, e.owedTo, e.amount.BankString(), e.note})
+	}
+	w.Flush()
+	return b.Bytes()
 }

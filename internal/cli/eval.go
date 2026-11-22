@@ -13,7 +13,7 @@ import (
 )
 
 // currentPhase is the highest phase whose golden expectations eval enforces.
-const currentPhase = 2
+const currentPhase = 3
 
 func runEval(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)

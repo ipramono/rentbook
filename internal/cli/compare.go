@@ -102,7 +102,11 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 		kinds = append(kinds, k)
 	}
 	sort.Strings(kinds)
-	fmt.Fprintf(stdout, "%s: %d sheet rows, %d matched\n", q, len(sheetRows), res.Matched)
+	fmt.Fprintf(stdout, "%s: %d sheet rows, %d matched", q, len(sheetRows), res.Matched)
+	if res.Generated > 0 {
+		fmt.Fprintf(stdout, " (%d generated mirror line(s) set aside)", res.Generated)
+	}
+	fmt.Fprintln(stdout)
 	for _, k := range kinds {
 		info := ""
 		if sheet.Informational(k) {

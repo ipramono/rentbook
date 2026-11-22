@@ -10,6 +10,7 @@ import (
 
 	"github.com/ipramono/rentbook/internal/config"
 	"github.com/ipramono/rentbook/internal/core"
+	"github.com/ipramono/rentbook/internal/reconcile"
 	"github.com/ipramono/rentbook/internal/rules"
 	"github.com/ipramono/rentbook/internal/store"
 )
@@ -134,6 +135,24 @@ func Run(ctx context.Context, cfg *config.Config, eng *rules.Engine, st store.St
 				sum.ByReason[r]++
 			}
 		}
+	}
+	// A matched card payment belongs to the property whose checking account
+	// paid it (SPEC.md §6.2), unless the owner decided otherwise.
+	owner := map[string]string{}
+	for _, a := range cfg.Accounts {
+		owner[a.ID] = a.DefaultProperty
+	}
+	byKey := map[string]int{}
+	for i, t := range out {
+		byKey[t.Key] = i
+	}
+	for _, m := range reconcile.MatchPayments(cfg, out).Matches {
+		i := byKey[m.Card.Key]
+		if out[i].PropertySource == "decision" {
+			continue
+		}
+		out[i].Property = owner[m.Checking.AccountID]
+		out[i].PropertySource = "payment:" + m.Checking.AccountID
 	}
 	if err := st.SaveCategorizations(ctx, out); err != nil {
 		return Summary{}, err

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/ipramono/rentbook/internal/core"
 	"github.com/ipramono/rentbook/internal/store"
@@ -17,11 +18,12 @@ type Store struct {
 	batches     []store.ImportBatch
 	decisions   map[string]core.Decision
 	suggestions map[string]core.Suggestion
+	closed      map[string]time.Time
 }
 
 // New returns an empty store.
 func New() *Store {
-	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}}
+	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}}
 }
 
 // Import implements store.Store.
@@ -123,6 +125,27 @@ func (s *Store) Suggestions(_ context.Context) (map[string]core.Suggestion, erro
 	defer s.mu.Unlock()
 	out := make(map[string]core.Suggestion, len(s.suggestions))
 	for k, v := range s.suggestions {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// CloseQuarter implements store.Store.
+func (s *Store) CloseQuarter(_ context.Context, q core.Quarter, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.closed[q.String()]; !ok {
+		s.closed[q.String()] = at
+	}
+	return nil
+}
+
+// ClosedQuarters implements store.Store.
+func (s *Store) ClosedQuarters(_ context.Context) (map[string]time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]time.Time, len(s.closed))
+	for k, v := range s.closed {
 		out[k] = v
 	}
 	return out, nil

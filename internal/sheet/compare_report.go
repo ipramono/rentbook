@@ -78,7 +78,7 @@ func WriteCompareMarkdown(w io.Writer, quarter string, res Result, ex map[string
 	b := &strings.Builder{}
 	unexpl, bugs := Unexplained(res, ex)
 	fmt.Fprintf(b, "# Shadow comparison %s: tool vs. sheet\n\n", quarter)
-	fmt.Fprintf(b, "Matched rows: %d · differences: %d · **unexplained: %d** · open tool bugs: %d\n\n", res.Matched, len(res.Diffs), unexpl, bugs)
+	fmt.Fprintf(b, "Matched rows: %d · differences: %d · **unexplained: %d** · open tool bugs: %d · generated mirror lines set aside: %d\n\n", res.Matched, len(res.Diffs), unexpl, bugs, res.Generated)
 	fmt.Fprintf(b, "Record a verdict per diff id in `explanations.yaml`:\n\n```yaml\n<id>: { verdict: tool_bug | sheet_mistake | accepted, note: \"...\" }\n```\n\n")
 
 	props := make([]string, 0, len(res.ToolTotals))

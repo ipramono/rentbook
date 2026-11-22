@@ -42,6 +42,12 @@ func runStatus(args []string, stdout, stderr io.Writer) error {
 			return errors.New("no transactions imported yet")
 		}
 	}
-	fmt.Fprint(stdout, report.BuildStatus(c.cfg, txns, q, categorize.ApproxPrefix).Format(c.cfg))
+	st := report.BuildStatus(c.cfg, txns, q, categorize.ApproxPrefix)
+	closed, err := c.st.ClosedQuarters(ctx)
+	if err != nil {
+		return err
+	}
+	st.ClosedAt = closed[q.String()]
+	fmt.Fprint(stdout, st.Format(c.cfg))
 	return nil
 }

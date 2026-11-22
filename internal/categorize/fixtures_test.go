@@ -168,8 +168,24 @@ func TestExportOfFixtures(t *testing.T) {
 	if r := find(report.Ledger(w.cfg, all, q2, "WW"), "Ace Plumbing"); r == nil || !strings.HasPrefix(r.Notes, "Paid by SP (Chase 0101)") || r.Source != "Chase 0101" {
 		t.Errorf("WW 2026Q2 should hold the plumbing bill paid by SP, got %+v", r)
 	}
-	if find(report.Ledger(w.cfg, all, q2, "SP"), "Ace Plumbing") != nil {
-		t.Error("plumbing bill must not be in SP's ledger")
+	// SP's ledger gets a generated mirror line instead: Due To/From, ignored.
+	m := find(report.Ledger(w.cfg, all, q2, "SP"), "Ace Plumbing")
+	if m == nil || !m.Generated || m.Category != core.DueToFrom || !m.Ignore || m.Notes != "For WW: Repair & Maintenance" || m.Source != "Chase 0101" {
+		t.Errorf("SP 2026Q2 should hold a mirror line for the plumbing bill, got %+v", m)
+	}
+	spRows := report.Ledger(w.cfg, all, q2, "SP")
+	var own core.Money
+	for _, r := range spRows {
+		if !r.Generated && r.Category.IsPnL() {
+			own += r.Amount
+		}
+	}
+	var spTotal core.Money
+	for _, v := range report.Totals(spRows) {
+		spTotal += v
+	}
+	if spTotal != own {
+		t.Errorf("mirror lines must not count in totals: totals %d, own P&L rows %d", spTotal, own)
 	}
 
 	// FK has no rows in 2026Q2, and totals still list every category at zero.

@@ -135,6 +135,7 @@ type Diff struct {
 // Result of a comparison.
 type Result struct {
 	Matched     int
+	Generated   int // tool mirror lines (SPEC.md §6.3), set aside rather than matched
 	Diffs       []Diff
 	ToolTotals  map[string]map[core.Category]core.Money // property -> totals
 	SheetTotals map[string]map[core.Category]core.Money
@@ -159,8 +160,13 @@ func Compare(tool map[string][]report.LedgerRow, sheet []Row) Result {
 		props = append(props, p)
 	}
 	sort.Strings(props)
+	generated := 0
 	for _, p := range props {
 		for _, r := range tool[p] {
+			if r.Generated {
+				generated++
+				continue
+			}
 			ts = append(ts, &trow{r: r, prop: p})
 		}
 	}
@@ -222,7 +228,7 @@ func Compare(tool map[string][]report.LedgerRow, sheet []Row) Result {
 		return out
 	}
 
-	res := Result{ToolTotals: map[string]map[core.Category]core.Money{}, SheetTotals: map[string]map[core.Category]core.Money{}}
+	res := Result{Generated: generated, ToolTotals: map[string]map[core.Category]core.Money{}, SheetTotals: map[string]map[core.Category]core.Money{}}
 	add := func(d Diff) {
 		key := d.Kind
 		if d.Sheet != nil {

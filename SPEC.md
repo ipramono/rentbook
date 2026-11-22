@@ -321,9 +321,13 @@ Entries, each `(date, owed_by, owed_to, amount, reason, item keys)`:
    - `paid(P) < charges(P)`: P's share is **unpaid card balance**. It's reported as "P: $X unpaid
      on <card>", but it is **not** a due-to/from. This covers the normal lag where September
      charges are paid in October.
-   - `paid(P) > charges(P)`: P covered someone else's share. The excess is allocated to the
-     other properties' **oldest unpaid charges** on that card, creating "Q owes P $X" entries
-     that list those charges. This covers SP checking paying WW's share, or WW paying the whole
+   - `paid(P) > charges(P)`: P covered someone else's share. A payment pays a **statement**,
+     so it first covers charges from before the month it was made in, then newer ones. Within
+     each tier it covers the payer's own charges first. Then, if what's left **exactly equals
+     the sum of one other property's oldest unpaid charges**, it pays those (for example, SP
+     paying exactly WW's July share while August charges are already posting). Otherwise it
+     covers the other properties' **oldest unpaid charges**. Each case creates "Q owes P $X"
+     entries that list the charges covered. This covers SP checking paying WW's share, or WW paying the whole
      shared card.
    - An unpaid share older than `stale_unpaid_days` (default 60) is flagged in `status` and the
      unreconciled report.
@@ -355,8 +359,11 @@ account that isn't a designated payer (which also feeds §6.2).
 **Transfers**: `Transfer` rows between two configured accounts are paired the same way.
 Unpaired transfers are flagged.
 
-Unreconciled items appear in `rentbook status` and in the unreconciled report. They don't block
-export, but `rentbook close` warns.
+Unreconciled items appear in `rentbook reconcile` and in `unreconciled.csv`. They don't block
+export or close, but `rentbook close` warns about them. `close` **refuses** while rows in the
+quarter still need review (`--force` overrides). Closing is idempotent and keeps the first close
+date, which `status` shows. A later export lists rows posted in its quarter that belong to a
+closed one in `late-items.csv`.
 
 ## 8. Outputs
 
@@ -396,8 +403,10 @@ owner's review note. There is no "NEW" marker.
 
 - `…totals.csv`: per property, per quarter, P&L category → sum. Every category is listed, with 0
   rather than blank.
-- `annual-<YYYY>.csv`: property × quarter × category plus row and column totals. It's generated
-  from the DB, so it has no formulas and can't hit `#REF!`.
+- `annual-<YYYY>.csv` (`rentbook report annual --year Y`): one row per property and P&L
+  category, columns Q1–Q4 and Total, plus a Net row per property. Partial-scope properties carry
+  their label. It's generated from the DB, so it has no formulas and can't hit `#REF!`. Quarters
+  with rows still needing review are warned about.
 - `due-to-from.csv` and a terminal summary (§6.2).
 - `unreconciled.csv` (§7) and `late-items.csv` (§3.2).
 
@@ -641,6 +650,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Card payment allocation | A payment covers earlier-month charges before same-month ones (statement); within that, the payer's own share first, then the one property whose oldest charges it exactly sums to, otherwise oldest-first (found by the Phase 3 fixtures, 2026-11-21) |
 | Card timing | Running totals per property per card. Underpaid = unpaid balance (not a debt); overpaid = covered another property's oldest unpaid charges. Stale unpaid > 60 days flagged. |
 | Review UX | Line prompts; rule proposals the owner confirms |
 | Dedupe | Hash + in-file occurrence count; balance continuity check |

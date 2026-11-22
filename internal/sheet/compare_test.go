@@ -163,3 +163,14 @@ func TestSimilarityIgnoresACHBoilerplateAndNumbers(t *testing.T) {
 		t.Error("label spacing should not matter")
 	}
 }
+
+func TestCompareSetsAsideGeneratedLines(t *testing.T) {
+	tool := map[string][]report.LedgerRow{"SP": {
+		lr("a", d(5, 12), "ONLINE PAYMENT TO ACE PLUMBING", -35000, core.DueToFrom, "Chase 0101"),
+	}}
+	tool["SP"][0].Generated = true
+	res := Compare(tool, nil)
+	if res.Generated != 1 || len(res.Diffs) != 0 {
+		t.Errorf("generated lines must be set aside, not reported as only_in_tool: %+v", res)
+	}
+}

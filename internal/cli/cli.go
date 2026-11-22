@@ -27,7 +27,10 @@ commands:
   suggest [--dry-run]          optional: ask Claude about rows no rule matched (redacted; off by default)
   denylist                     regenerate and show the automatic deny-list (also runs on import)
   export --quarter Q           write sheet-ready ledger and totals CSVs
+  reconcile --quarter Q        card payments matched to checking; what is unmatched
   compare --quarter Q          diff the tool's books against the hand-made sheet tabs
+  close --quarter Q            mark a quarter closed (refuses while rows need review)
+  report annual --year Y       property x quarter x category summary CSV
   eval                         score the pipeline against the fixtures' golden labels
   fixtures gen --out DIR       generate fake exports + golden labels
 `
@@ -55,6 +58,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runExport(args[1:], stdout, stderr)
 	case "compare":
 		err = runCompare(args[1:], stdout, stderr)
+	case "reconcile":
+		err = runReconcile(args[1:], stdout, stderr)
+	case "close":
+		err = runClose(args[1:], stdout, stderr)
+	case "report":
+		err = runReport(args[1:], stdout, stderr)
 	case "eval":
 		err = runEval(args[1:], stdout, stderr)
 	case "status":

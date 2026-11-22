@@ -25,12 +25,13 @@ test-hook:
 fixtures:
 	$(GO) run ./cmd/rentbook fixtures gen --seed 1 --config examples/config.yaml --out $(FIXTURES_DIR)
 
-## Fail if regenerating fixtures changes anything compared to what is committed.
-fixtures-check: fixtures
-	@if [ -n "$$(git status --porcelain -- $(FIXTURES_DIR))" ]; then \
-		echo "fixtures differ from the committed version:"; \
-		git status --short -- $(FIXTURES_DIR); exit 1; \
-	fi
+## Fail if the fixture files differ from what the generator produces now
+## (regenerates into a temp dir; works before committing a generator change).
+fixtures-check:
+	@tmp=$$(mktemp -d) && \
+	$(GO) run ./cmd/rentbook fixtures gen --seed 1 --config examples/config.yaml --out $$tmp >/dev/null && \
+	if diff -r -x README.md $$tmp $(FIXTURES_DIR) >/dev/null; then rm -rf $$tmp; \
+	else echo "fixtures differ from the generator's output; run make fixtures"; diff -rq -x README.md $$tmp $(FIXTURES_DIR); rm -rf $$tmp; exit 1; fi
 
 ## Score the pipeline against the fixtures (fails below the CI bar).
 eval:

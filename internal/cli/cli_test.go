@@ -7,8 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ipramono/rentbook/internal/ai"
+	"github.com/ipramono/rentbook/internal/core"
+	"github.com/ipramono/rentbook/internal/store"
+	"github.com/ipramono/rentbook/internal/store/sqlite"
 )
 
 func TestVersion(t *testing.T) {
@@ -295,7 +299,7 @@ func TestStatus(t *testing.T) {
 	if code := Run(append([]string{"status", "--quarter", "2026Q1"}, common...), nil, &out, &errb); code != 0 {
 		t.Fatal(errb.String())
 	}
-	for _, want := range []string{"2026Q1:", "needs review:        2 (no_rule 1, rule_conflict 1)", "last transaction per account:", "sp-checking"} {
+	for _, want := range []string{"2026Q1 (open):", "needs review:        2 (no_rule 1, rule_conflict 1)", "last transaction per account:", "sp-checking"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out.String())
 		}
@@ -451,4 +455,127 @@ func TestAutoDenylist(t *testing.T) {
 	if out := run("denylist", "--dir", priv); !strings.Contains(out, "BOB HANDY") || !strings.Contains(out, "(0 new)") {
 		t.Errorf("denylist command:\n%s", out)
 	}
+}
+
+func TestReconcile(t *testing.T) {
+	dir := t.TempDir()
+	common := []string{"--config", "../../examples/config.yaml", "--rules", "../../examples/rules.yaml", "--db", filepath.Join(dir, "r.db")}
+	files, _ := filepath.Glob("../../testdata/fixtures/exports/*.csv")
+	var out, errb bytes.Buffer
+	if code := Run(append(append([]string{"import"}, common...), files...), nil, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	out.Reset()
+	if code := Run(append([]string{"reconcile", "--quarter", "2026Q3", "--out", filepath.Join(dir, "out")}, common...), nil, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	s := out.String()
+	for _, want := range []string{
+		"paid from an account not set up to pay that card: 1", // SP paid WW's July share
+		"paid by Chase 0101",
+		"card payments with no matching checking payment: 0",
+		"checking payments with no matching card payment: 0",
+		"SP / WW: opening settled, closing WW owes SP $988.56", // SP paid WW's July share (no owner decisions here)
+		"WW / FK: opening settled, closing FK owes WW $120.00",
+		"SP / FK: opening SP owes FK $400.00",             // Q1 transfer, still open
+		"Amex 00303  FK: $140.00 unpaid since 08/08/2026", // quarter-end lag, not a debt
+		"transfers with no matching other side: 0",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in:\n%s", want, s)
+		}
+	}
+}
+
+// TestCloseAnnualLateItems: close is refused while rows need review; after
+// closing 2025Q4, a Jan 2026 charge decided to belong to Dec 2025 shows up
+// as a late item in the 2026Q1 export; the annual summary has every
+// category with zeros and no formulas.
+func TestCloseAnnualLateItems(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "r.db")
+	common := []string{"--config", "../../examples/config.yaml", "--rules", "../../examples/rules.yaml", "--db", db}
+	run := func(stdin string, args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		full := append(append([]string{args[0]}, common...), args[1:]...)
+		code := Run(full, strings.NewReader(stdin), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	files, _ := filepath.Glob("../../testdata/fixtures/exports/*.csv")
+	if code, _, errs := run("", append([]string{"import"}, files...)...); code != 0 {
+		t.Fatal(errs)
+	}
+	if code, _, errs := run("", "close", "--quarter", "2026Q1"); code != 1 || !strings.Contains(errs, "still need review") {
+		t.Errorf("close should be refused while rows need review: %d %s", code, errs)
+	}
+	if code, out, errs := run("", "close", "--quarter", "2025Q4"); code != 0 || !strings.Contains(out, "closed 2025Q4") {
+		t.Fatalf("close 2025Q4: %d %s %s", code, out, errs)
+	}
+	if _, out, _ := run("", "close", "--quarter", "2025Q4"); !strings.Contains(out, "already closed") {
+		t.Errorf("second close: %s", out)
+	}
+	// Resolve the two Q1 review rows (paper check, rule tie), then move the
+	// Jan 6 utility bill to Dec 2025 the way review's "m" action would.
+	if code, _, errs := run("c\n2\na\nn\nc\n11\na\nn\n", "review", "--quarter", "2026Q1"); code != 0 {
+		t.Fatal(errs)
+	}
+	setPeriod(t, db, "2026-01-06", -41022, "2025-12")
+	if code, out, errs := run("", "categorize"); code != 0 {
+		t.Fatalf("%s %s", out, errs)
+	}
+	outDir := filepath.Join(dir, "out")
+	code, out, errs := run("", "export", "--quarter", "2026Q1", "--out", outDir)
+	if code != 0 || !strings.Contains(out, "1 late item(s) belong to closed quarter(s)") {
+		t.Fatalf("export: %d\n%s\n%s", code, out, errs)
+	}
+	late, _ := os.ReadFile(filepath.Join(outDir, "late-items.csv"))
+	if !strings.Contains(string(late), "2025Q4,SP,01/06/2026,CITY LIGHT & POWER,-$410.22,Utility,Ink 0202") {
+		t.Errorf("late-items.csv:\n%s", late)
+	}
+	if _, out, _ := run("", "status", "--quarter", "2025Q4"); !strings.Contains(out, "2025Q4 (closed ") {
+		t.Errorf("status should show closed:\n%s", out)
+	}
+
+	var ab, ae bytes.Buffer
+	code = Run(append([]string{"report", "annual", "--year", "2026", "--out", outDir}, common...), nil, &ab, &ae)
+	out, errs = ab.String(), ae.String()
+	if code != 0 || !strings.Contains(out, "2026Q3 has 2 row(s) still needing review") {
+		t.Fatalf("annual: %d\n%s\n%s", code, out, errs)
+	}
+	annual, _ := os.ReadFile(filepath.Join(outDir, "annual-2026.csv"))
+	a := string(annual)
+	for _, want := range []string{"Property,Category,Q1,Q2,Q3,Q4,Total\n", "FK (partial: PM-managed),Cleaning and Janitorial Services,$0.00,$0.00,$0.00,$0.00,$0.00\n", "SP,Net,"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("annual missing %q", want)
+		}
+	}
+	if strings.Contains(a, "#") || strings.Contains(a, "=") {
+		t.Error("annual summary must have no formulas or errors")
+	}
+	if n := strings.Count(a, "\n"); n != 1+3*(14+1) {
+		t.Errorf("annual has %d lines, want %d (header + 3 properties x (14 categories + net))", n, 1+3*15)
+	}
+}
+
+// setPeriod records an owner decision moving one row (found by date and
+// amount) to another accounting month, as review's "m" action would.
+func setPeriod(t *testing.T, db, date string, amount core.Money, period string) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := sqlite.Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	all, _ := st.Transactions(ctx, store.Filter{})
+	for _, x := range all {
+		if x.Date.Format("2006-01-02") == date && x.Amount == amount {
+			d := core.Decision{Key: x.Key, Period: period, DecidedAt: time.Unix(0, 0)}
+			if err := st.SaveDecision(ctx, d); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatalf("no row on %s for %d", date, amount)
 }

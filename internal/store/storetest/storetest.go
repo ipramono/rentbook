@@ -157,6 +157,22 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("closed quarters", func(t *testing.T) {
+		s := newStore(t)
+		q := core.Quarter{Year: 2025, Q: 4}
+		first := time.Unix(1000, 0).UTC()
+		if err := s.CloseQuarter(ctx, q, first); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CloseQuarter(ctx, q, time.Unix(2000, 0).UTC()); err != nil { // idempotent
+			t.Fatal(err)
+		}
+		got, err := s.ClosedQuarters(ctx)
+		if err != nil || len(got) != 1 || !got["2025Q4"].Equal(first) {
+			t.Errorf("closed = %v, %v", got, err)
+		}
+	})
+
 	t.Run("filter and order", func(t *testing.T) {
 		s := newStore(t)
 		if _, err := s.Import(ctx, batch, []core.Transaction{c, b, a2, a}); err != nil {

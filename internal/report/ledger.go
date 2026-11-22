@@ -2,6 +2,7 @@
 package report
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ type LedgerRow struct {
 	Notes       string
 	Source      string
 	Category    core.Category
+	Generated   bool // a mirror line in the paying property's ledger (SPEC.md §6.3)
 }
 
 // InQuarter returns the transactions whose accounting period is in q.
@@ -49,14 +51,25 @@ func Unresolved(txns []core.Transaction, q core.Quarter) []core.Transaction {
 func Ledger(cfg *config.Config, txns []core.Transaction, q core.Quarter, property string) []LedgerRow {
 	var rows []LedgerRow
 	for _, t := range InQuarter(txns, q) {
-		if t.Property != property {
+		acct, _ := cfg.Account(t.AccountID)
+		if t.Property == property {
+			rows = append(rows, LedgerRow{
+				Key: t.Key, AccountID: t.AccountID, Date: t.Date, Description: t.DescriptionRaw, Amount: t.Amount,
+				Ignore: t.Category.Ignored(), Notes: Notes(cfg, t), Source: acct.SourceLabel, Category: t.Category,
+			})
 			continue
 		}
-		acct, _ := cfg.Account(t.AccountID)
-		rows = append(rows, LedgerRow{
-			Key: t.Key, AccountID: t.AccountID, Date: t.Date, Description: t.DescriptionRaw, Amount: t.Amount,
-			Ignore: t.Category.Ignored(), Notes: Notes(cfg, t), Source: acct.SourceLabel, Category: t.Category,
-		})
+		// Mirror line: this property's checking account paid (or received)
+		// another property's item, so its own ledger still shows the money
+		// moving, as Due To/From and ignored in totals.
+		if acct.Type == "checking" && acct.DefaultProperty == property && t.Property != "" &&
+			t.Category != core.Payment && t.Category != core.Transfer {
+			rows = append(rows, LedgerRow{
+				Key: t.Key, AccountID: t.AccountID, Date: t.Date, Description: t.DescriptionRaw, Amount: t.Amount,
+				Ignore: true, Notes: fmt.Sprintf("For %s: %s", t.Property, t.Category), Source: acct.SourceLabel,
+				Category: core.DueToFrom, Generated: true,
+			})
+		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]

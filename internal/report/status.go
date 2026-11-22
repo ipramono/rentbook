@@ -22,6 +22,7 @@ type Status struct {
 	AIApplied    int // category from an AI suggestion above the threshold
 	LatestByAcct map[string]time.Time
 	QuarterEnd   time.Time
+	ClosedAt     time.Time // zero if open
 }
 
 // LatestQuarter returns the quarter of the latest accounting period present.
@@ -79,7 +80,11 @@ func (s Status) Format(cfg *config.Config) string {
 	for _, p := range cfg.Properties {
 		props = append(props, fmt.Sprintf("%s %d", p.Code, s.ByProperty[p.Code]))
 	}
-	fmt.Fprintf(&b, "%s: %d transactions (%s)\n", s.Quarter, s.Total, strings.Join(props, " · "))
+	state := "open"
+	if !s.ClosedAt.IsZero() {
+		state = "closed " + s.ClosedAt.Format("01/02/2006")
+	}
+	fmt.Fprintf(&b, "%s (%s): %d transactions (%s)\n", s.Quarter, state, s.Total, strings.Join(props, " · "))
 	if s.NeedsReview == 0 {
 		b.WriteString("needs review:        0\n")
 	} else {

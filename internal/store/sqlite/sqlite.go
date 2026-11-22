@@ -305,5 +305,34 @@ func (s *Store) Suggestions(ctx context.Context) (map[string]core.Suggestion, er
 	return out, rows.Err()
 }
 
+// CloseQuarter implements store.Store.
+func (s *Store) CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO closed_quarters (quarter, closed_at) VALUES (?, ?) ON CONFLICT(quarter) DO NOTHING`,
+		q.String(), at.UTC().Format(time.RFC3339))
+	return err
+}
+
+// ClosedQuarters implements store.Store.
+func (s *Store) ClosedQuarters(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT quarter, closed_at FROM closed_quarters`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var q, at string
+		if err := rows.Scan(&q, &at); err != nil {
+			return nil, err
+		}
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: bad closed_at %q", at)
+		}
+		out[q] = t
+	}
+	return out, rows.Err()
+}
+
 // Close implements store.Store.
 func (s *Store) Close() error { return s.db.Close() }

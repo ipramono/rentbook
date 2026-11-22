@@ -1,0 +1,5 @@
+date,kind,owed_by,owed_to,amount,note
+2026-02-09,transfer,SP,FK,400,FK transferred to SP
+2026-05-12,paid_for,WW,SP,350,SP checking paid WW's plumber
+2026-08-16,card_share,WW,SP,988.56,SP paid WW's July share of the shared card
+2026-09-16,card_share,FK,WW,120,WW covered FK's unpaid shared-card charges

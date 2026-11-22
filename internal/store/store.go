@@ -50,6 +50,10 @@ type Store interface {
 	SaveSuggestion(ctx context.Context, s core.Suggestion) error
 	// Suggestions returns every saved AI suggestion, by key.
 	Suggestions(ctx context.Context) (map[string]core.Suggestion, error)
+	// CloseQuarter marks a quarter closed (idempotent; keeps the first close time).
+	CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error
+	// ClosedQuarters returns closed quarters ("2026Q3") and when they were closed.
+	ClosedQuarters(ctx context.Context) (map[string]time.Time, error)
 	Close() error
 }
 

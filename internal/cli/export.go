@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"flag"
 	"fmt"
 	"io"
@@ -76,5 +77,30 @@ func runExport(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "%s%s: %d rows, P&L net %s -> %s.ledger.csv\n", p.Code, label, len(rows), net.SheetString(), base)
 	}
 	fmt.Fprintf(stdout, "paste each ledger at cell B5 of its %s tab (rows only, no header)\n", q)
+
+	// Late items: posted this quarter, but belonging to an earlier closed quarter.
+	closedAt, err := c.st.ClosedQuarters(ctx)
+	if err != nil {
+		return err
+	}
+	closed := map[string]bool{}
+	for k := range closedAt {
+		closed[k] = true
+	}
+	if late := report.LateItems(txns, q, closed); len(late) > 0 {
+		var lb bytes.Buffer
+		lw := csv.NewWriter(&lb)
+		_ = lw.Write([]string{"belongs_to", "property", "date", "description", "amount", "category", "source"})
+		for _, t := range late {
+			bq, _ := core.QuarterOf(t.Period)
+			acct, _ := c.cfg.Account(t.AccountID)
+			_ = lw.Write([]string{bq.String(), t.Property, t.Date.Format(sheet.DateLayout), t.DescriptionRaw, t.Amount.SheetString(), string(t.Category), acct.SourceLabel})
+		}
+		lw.Flush()
+		if err := os.WriteFile(filepath.Join(*outDir, "late-items.csv"), lb.Bytes(), 0o600); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%d late item(s) belong to closed quarter(s); patch those tabs (see late-items.csv)\n", len(late))
+	}
 	return nil
 }

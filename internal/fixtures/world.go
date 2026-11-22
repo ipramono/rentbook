@@ -127,8 +127,20 @@ func (t *txn) truthPeriod() string {
 }
 
 type gen struct {
-	rng  *rand.Rand
-	txns []*txn
+	rng       *rand.Rand
+	txns      []*txn
+	crossprop []crossEntry // expected due-to/from entries, recorded as scenarios are built
+}
+
+// crossEntry is one expected "owedBy owes owedTo" entry (SPEC.md §6.2). The
+// generator records these from its own knowledge of who paid for whom; they
+// are never computed by the reconcile code.
+type crossEntry struct {
+	date           time.Time
+	kind           string // paid_for | card_share | transfer
+	owedBy, owedTo string
+	amount         core.Money // positive
+	note           string
 }
 
 func newGen(seed uint64) *gen {
@@ -296,6 +308,7 @@ func (g *gen) sp() {
 		desc:   fmt.Sprintf("Online Payment %s To Ace Plumbing, Inc 05/12", g.digits(11)),
 		amount: -35000, property: "WW", category: core.RepairMaintenance, details: "DEBIT", bankType: "BILLPAY",
 		decision: "Plumbing repair at WW", tag: CaseCrossPropChecking})
+	g.crossprop = append(g.crossprop, crossEntry{d26(5, 12), "paid_for", "WW", "SP", 35000, "SP checking paid WW's plumber"})
 	g.add(txn{account: "sp-card", date: d26(6, 9), desc: "HARDWARE DEPOT #0412",
 		amount: 2599, category: core.RepairMaintenance, cardCategory: "Home", bankType: "Return", tag: CaseCardReturn})
 	g.add(txn{account: "sp-card", date: d26(8, 21), desc: "ZEPHYR HOLDINGS 8841",
@@ -379,6 +392,7 @@ func (g *gen) fk() {
 	g.add(txn{account: "sp-checking", date: d26(2, 9),
 		desc:   fmt.Sprintf("Online Transfer from CHK ...0909 transaction#: %s", txID),
 		amount: 40000, category: core.Transfer, details: "CREDIT", bankType: "ACCT_XFER", tag: CaseInterPropTransfer})
+	g.crossprop = append(g.crossprop, crossEntry{d26(2, 9), "transfer", "SP", "FK", 40000, "FK transferred to SP"})
 }
 
 // chargesFor sums the net non-payment activity on a card in a month for one property.
@@ -412,8 +426,12 @@ func (g *gen) cardPayments() {
 		case 8:
 			g.amexPayment("sp-checking", m, 15, ww, CaseNonDesignatedPayer) // SP pays WW's July share
 			g.amexPayment("fk-checking", m, 16, fk-2000, CaseShortPayment)  // FK pays $20 short
+			g.crossprop = append(g.crossprop, crossEntry{d26(8, 16), "card_share", "WW", "SP", ww, "SP paid WW's July share of the shared card"})
 		case 9:
 			g.amexPayment("ww-checking", m, 15, ww+fk, CaseWholeCardOnePayer) // WW covers FK's August share too
+			// WW's payment covers WW's own August share, then FK's oldest unpaid
+			// charges: the $20 left from July's short payment, then $100 of August.
+			g.crossprop = append(g.crossprop, crossEntry{d26(9, 16), "card_share", "FK", "WW", fk, "WW covered FK's unpaid shared-card charges"})
 		default:
 			g.amexPayment("ww-checking", m, 15, ww, CaseSharedCardPayment)
 			g.amexPayment("fk-checking", m, 16, fk, CaseSharedCardPayment)
