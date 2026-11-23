@@ -171,3 +171,13 @@ export type Reconcile = {
   unpaid: { account: string; property: string; amount: Money; since: string; stale: boolean }[];
   unpairedTransfers: RecRow[];
 };
+
+export type SessionSummary = {
+  started: string;
+  decisions: { date: string; account: string; description: string; amount: Money; quarter: string; before: string; after: string; note?: string; flag?: string }[];
+  rules: string[];
+  events: string[];
+  openFlags: { quarter: string; date: string; description: string; amount: Money; question: string }[];
+  totals: { quarter: string; property: string; category: string; before: Money; after: Money; change: Money }[];
+  text: string;
+};

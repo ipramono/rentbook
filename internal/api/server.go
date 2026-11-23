@@ -53,6 +53,7 @@ type Server struct {
 	mu      sync.Mutex // guards rules
 	rules   *rules.Engine
 	writeMu sync.Mutex // serializes data changes (imports, decisions, rules)
+	sess    *session   // what happened since start, for the session summary
 }
 
 // New creates a server with a fresh random token.
@@ -61,7 +62,9 @@ func New(opt Options) (*Server, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	return &Server{opt: opt, token: hex.EncodeToString(b), started: time.Now(), rules: opt.Rules}, nil
+	s := &Server{opt: opt, token: hex.EncodeToString(b), started: time.Now(), rules: opt.Rules}
+	s.startSession()
+	return s, nil
 }
 
 // Listen binds to 127.0.0.1 only. Port 0 picks a free port.

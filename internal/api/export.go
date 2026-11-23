@@ -160,6 +160,7 @@ func (s *Server) handleClose(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.logEvent("closed " + q.String())
 	writeJSON(w, http.StatusOK, map[string]string{"quarter": q.String()})
 }
 
@@ -176,6 +177,7 @@ func (s *Server) handleReopen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, err)
 		return
 	}
+	s.logEvent("reopened " + q.String())
 	// Rows frozen while closed now follow rules and payment matching again.
 	if _, err := categorize.Run(ctx, s.opt.Config, s.engine(), s.opt.Store); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)

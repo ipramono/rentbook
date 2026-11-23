@@ -97,7 +97,7 @@ func (s *Server) handleBulkDecision(w http.ResponseWriter, r *http.Request) {
 		if t.Period != t.Date.Format(core.PeriodLayout) {
 			period = t.Period
 		}
-		if _, err := s.saveDecision(ctx, core.Decision{Key: t.Key, Category: cat, Property: req.Property, Period: period, Note: t.Note, DecidedAt: now}, flags); err != nil {
+		if _, err := s.saveDecision(ctx, t, core.Decision{Key: t.Key, Category: cat, Property: req.Property, Period: period, Note: t.Note, DecidedAt: now}, flags); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}

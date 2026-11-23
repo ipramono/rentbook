@@ -228,7 +228,7 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	d, err := s.saveDecision(ctx, core.Decision{Key: t.Key, Category: cat, Property: req.Property, Period: req.Period, Note: strings.TrimSpace(req.Note), DecidedAt: time.Now()}, flags)
+	d, err := s.saveDecision(ctx, t, core.Decision{Key: t.Key, Category: cat, Property: req.Property, Period: req.Period, Note: strings.TrimSpace(req.Note), DecidedAt: time.Now()}, flags)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -252,8 +252,13 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 
 // saveDecision stores an owner decision. Deciding a flagged row resolves the
 // flag; its question is kept in the decision's note.
-func (s *Server) saveDecision(ctx context.Context, d core.Decision, flags map[string]core.Flag) (core.Decision, error) {
+func (s *Server) saveDecision(ctx context.Context, before core.Transaction, d core.Decision, flags map[string]core.Flag) (core.Decision, error) {
+	question := ""
 	if f, ok := flags[d.Key]; ok {
+		question = strings.TrimSpace(f.Question)
+		if question == "" {
+			question = "(flagged for the call)"
+		}
 		if q := strings.TrimSpace(f.Question); q != "" && !strings.Contains(d.Note, q) {
 			d.Note = strings.TrimPrefix(strings.TrimSpace(strings.Join([]string{d.Note, "Discussed: " + q}, "; ")), "; ")
 		}
@@ -261,7 +266,11 @@ func (s *Server) saveDecision(ctx context.Context, d core.Decision, flags map[st
 			return d, err
 		}
 	}
-	return d, s.opt.Store.SaveDecision(ctx, d)
+	if err := s.opt.Store.SaveDecision(ctx, d); err != nil {
+		return d, err
+	}
+	s.logDecision(before, d, question)
+	return d, nil
 }
 
 func (s *Server) isProperty(code string) bool {
@@ -399,6 +408,7 @@ func (s *Server) handleAddRule(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.logRule(rules.FormatSpec(p.Spec))
 	writeJSON(w, http.StatusOK, map[string]string{"rule": rules.FormatSpec(p.Spec), "summary": sum.String()})
 }
 

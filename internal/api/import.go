@@ -140,6 +140,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		out.Files = append(out.Files, res)
 	}
 	if imported > 0 {
+		s.logEvent(fmt.Sprintf("imported %d new row(s)", imported))
 		sum, err := categorize.Run(ctx, s.opt.Config, s.engine(), s.opt.Store)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err)

@@ -674,6 +674,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Session summary (2026-11-23) | On screen + "Copy as text": decisions, rules added, open flags, totals changed; since server start, in memory only. |
 | Reconcile screen (2026-11-23) | View only; no manual "mark settled". |
 | Export & close (2026-11-23) | Copy the row block only per property tab (paste at B5), no totals block. Closing locks the quarter's rows (no edits; rules don't change them); "Reopen quarter" unlocks and is recorded. |
 | Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
@@ -845,10 +846,13 @@ web/                   Next.js + TypeScript, static export (output: "export"),
      doesn't resolve review; deciding a flagged card clears its flag (the question is kept with
      the decision's note). Flags are stored in the DB (`flags` table: key, question,
      created_at).
-   - **Session summary:** a page listing everything decided since this `rentbook serve` started
-     (or since a chosen date/time): decisions (row, what changed, note), rules added, and flags
-     resolved, with **Copy as text** for the owner's meeting notes or an email to partners. It
-     contains real data, so the owner decides where it goes; it's never written into the repo.
+   - **Session summary** (owner decision 2026-11-23: on screen + **Copy as text**): everything
+     since this `rentbook serve` started: decisions (row, before → after, note, and the flag
+     question it resolved; a row decided twice is one entry), rules added, imports and
+     closes/reopens, flags **still open**, and P&L **totals that changed** (quarter × property ×
+     category, before / now / change, against a snapshot taken at start). Kept in memory only:
+     it contains real data, so the owner decides where the copied text goes; it's never
+     written to disk or into the repo, and a restart starts a new session.
 
 Laptop/desktop layouts only.
 
@@ -860,7 +864,7 @@ Laptop/desktop layouts only.
 `POST /quarters/{q}/close` · `POST /quarters/{q}/reopen` · `GET /annual?year=` ·
 `POST /ai/preview` · `POST /ai/send` · `POST /ai/ask/preview` · `POST /ai/ask` ·
 `POST /flags` · `DELETE /flags/{key}` ·
-`GET /summary?since=`. Errors return JSON `{error}` with file:line when the
+`GET /summary` (since server start). Errors return JSON `{error}` with file:line when the
 input caused them.
 
 ### 17.6 Dependencies (Phase 4a)
