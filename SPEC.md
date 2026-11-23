@@ -454,6 +454,17 @@ Each diff has a stable 8-character id. `compare.md` lists diffs by kind plus the
 `tool_bug` / `sheet_mistake` / `accepted` plus a note. `compare` shows which diffs are still
 unexplained. **M1 is done when there are zero unexplained diffs** and every `tool_bug` is fixed.
 
+### 9.1 Adopting a hand-made quarter (`rentbook adopt-sheet`)
+
+For quarters already done by hand (owner request 2026-11-23, Q1 2026), the same matching as
+`compare` turns the sheet into **owner decisions**: category from the sheet, property from the
+tab, and the sheet's Notes. **The sheet wins** over rules (owner choice), but rows the owner
+already decided in rentbook keep that decision. Never adopted: Due To/From (always derived),
+rows whose amounts differ between sheet and bank, rows with no category, and rows only on one
+side (listed for `compare`). It previews by default and saves only with `--yes`; running it
+again finds nothing new. A row placed on another property's tab becomes that property's item
+paid from the original account, so who-owes-whom and mirror lines follow automatically.
+
 ## 10. CLI surface
 
 ```

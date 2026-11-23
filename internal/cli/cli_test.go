@@ -622,3 +622,88 @@ func TestBooksStartAndTrim(t *testing.T) {
 		t.Errorf("re-import should skip pre-start rows:\n%s", out)
 	}
 }
+
+// TestAdoptSheet: a hand-made quarter's answers become owner decisions:
+// open rows are resolved, a disagreement is won by the sheet (including a
+// row moved to another tab, i.e. another property), Due To/From is never
+// assigned, and nothing is saved without --yes.
+func TestAdoptSheet(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "r.db")
+	common := []string{"--config", "../../examples/config.yaml", "--rules", "../../examples/rules.yaml", "--db", db}
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		full := append(append([]string{args[0]}, common...), args[1:]...)
+		code := Run(full, nil, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	files, _ := filepath.Glob("../../testdata/fixtures/exports/*.csv")
+	if code, _, errs := run(append([]string{"import"}, files...)...); code != 0 {
+		t.Fatal(errs)
+	}
+	// Build the "hand-made" Q1 tabs from a forced export, then fill in what
+	// the owner decided by hand.
+	exp := filepath.Join(dir, "exp")
+	if code, _, errs := run("export", "--quarter", "2026Q1", "--out", exp, "--force"); code != 0 {
+		t.Fatal(errs)
+	}
+	sheetDir := filepath.Join(dir, "sheet")
+	_ = os.MkdirAll(sheetDir, 0o700)
+	pre := "Source: ,x\nPeriod,Jan - Mar\n,\nMonthly,Date,Description,Amount,Ignore,Notes,Source, Category \n"
+	var spare string
+	for _, p := range []string{"SP", "WW", "FK"} {
+		data, _ := os.ReadFile(filepath.Join(exp, p+"-2026Q1.ledger.csv"))
+		var b strings.Builder
+		b.WriteString(pre)
+		for _, l := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+			switch {
+			case l == "":
+				continue
+			case strings.Contains(l, "CHECK 1043"): // open row: owner's answer in the sheet
+				l = strings.Replace(l, ",,Chase 0101,", ",new boiler,Chase 0101,", 1) + "Capital Expenditure"
+			case strings.Contains(l, "COSTCO WHSE"): // open row (rule tie)
+				l += "Operating Supply"
+			case p == "SP" && strings.Contains(l, "LEDGERLY") && spare == "": // disagreement: moved to WW's tab
+				spare = l
+				continue
+			}
+			b.WriteString("," + l + "\n")
+		}
+		if p == "WW" && spare != "" {
+			b.WriteString("," + strings.Replace(spare, ",Admin", ",Repair & Maintenance", 1) + "\n")
+		}
+		_ = os.WriteFile(filepath.Join(sheetDir, p+".csv"), []byte(b.String()), 0o600)
+	}
+
+	code, out, errs := run("adopt-sheet", "--quarter", "2026Q1", "--sheet", sheetDir)
+	if code != 0 {
+		t.Fatalf("preview: %s", errs)
+	}
+	for _, want := range []string{"waiting for review: take the sheet's answer (2)", "rules decided otherwise: the sheet wins (1)", "preview only: 3 decision(s)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("preview missing %q:\n%s", want, out)
+		}
+	}
+	if _, st, _ := run("status", "--quarter", "2026Q1"); !strings.Contains(st, "needs review:        2") {
+		t.Errorf("preview must not change anything:\n%s", st)
+	}
+
+	code, out, errs = run("adopt-sheet", "--quarter", "2026Q1", "--sheet", sheetDir, "--yes")
+	if code != 0 || !strings.Contains(out, "saved 3 decision(s) from the sheet") {
+		t.Fatalf("adopt: %d\n%s\n%s", code, out, errs)
+	}
+	if _, st, _ := run("status", "--quarter", "2026Q1"); !strings.Contains(st, "needs review:        0") {
+		t.Errorf("Q1 should have nothing left to review:\n%s", st)
+	}
+	// Adopting again changes nothing: everything now agrees.
+	_, out, _ = run("adopt-sheet", "--quarter", "2026Q1", "--sheet", sheetDir)
+	if !strings.Contains(out, "preview only: 0 decision(s)") {
+		t.Errorf("second run should have nothing to adopt:\n%s", out)
+	}
+	// The moved row is now WW's expense paid from SP's card.
+	_, _, _ = run("export", "--quarter", "2026Q1", "--out", exp)
+	ww, _ := os.ReadFile(filepath.Join(exp, "WW-2026Q1.ledger.csv"))
+	if !strings.Contains(string(ww), "LEDGERLY") || !strings.Contains(string(ww), "Charged on Ink 0202 (SP)") {
+		t.Errorf("moved row should be on WW's ledger with a cross-property note:\n%s", ww)
+	}
+}

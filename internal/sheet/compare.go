@@ -132,8 +132,17 @@ type Diff struct {
 	Want, Got    string // sheet value, tool value (for field diffs)
 }
 
+// Pair is a tool row matched to a sheet row.
+type Pair struct {
+	Tool          report.LedgerRow
+	ToolProperty  string
+	Sheet         Row
+	AmountDiffers bool // matched by date and description only
+}
+
 // Result of a comparison.
 type Result struct {
+	Pairs       []Pair
 	Matched     int
 	Generated   int // tool mirror lines (SPEC.md §6.3), set aside rather than matched
 	Diffs       []Diff
@@ -246,6 +255,7 @@ func Compare(tool map[string][]report.LedgerRow, sheet []Row) Result {
 		s, t := &sheet[p.si], ts[p.ti]
 		tr := t.r
 		res.Matched++
+		res.Pairs = append(res.Pairs, Pair{Tool: tr, ToolProperty: t.prop, Sheet: *s, AmountDiffers: amountDiffers})
 		if amountDiffers {
 			add(Diff{Kind: DiffAmount, Tool: &tr, Sheet: s, ToolProperty: t.prop, Want: s.Amount.SheetString(), Got: tr.Amount.SheetString()})
 		}

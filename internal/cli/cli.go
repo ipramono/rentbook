@@ -31,6 +31,7 @@ commands:
   export --quarter Q           write sheet-ready ledger and totals CSVs
   reconcile --quarter Q        card payments matched to checking; what is unmatched
   compare --quarter Q          diff the tool's books against the hand-made sheet tabs
+  adopt-sheet --quarter Q      take your decisions from the hand-made sheet tabs (preview; --yes saves)
   close --quarter Q            mark a quarter closed (refuses while rows need review)
   trim [--yes]                 remove stored rows dated before books_start
   report annual --year Y       property x quarter x category summary CSV
@@ -61,6 +62,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runExport(args[1:], stdout, stderr)
 	case "compare":
 		err = runCompare(args[1:], stdout, stderr)
+	case "adopt-sheet":
+		err = runAdoptSheet(args[1:], stdout, stderr)
 	case "reconcile":
 		err = runReconcile(args[1:], stdout, stderr)
 	case "close":
