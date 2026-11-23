@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import * as React from "react";
 import { AskPanel } from "@/components/ask-panel";
 import { ContextButton } from "@/components/context-button";
+import { ReviewTable } from "@/components/review-table";
 import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,8 @@ export default function ReviewPage() {
 
   const quarter = (q.q as string | undefined) ?? meta?.latest;
   const filter = (q.f as string | undefined) ?? "needs";
+  const view = q.v === "table" ? "table" : "cards";
+  const setView = (v: "cards" | "table") => router.push({ query: { ...q, v } });
   const params = new URLSearchParams();
   if (quarter) params.set("quarter", quarter);
   params.set("filter", filter);
@@ -133,7 +136,7 @@ export default function ReviewPage() {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) || e.metaKey || e.ctrlKey || e.altKey || proposals.length) return;
+      if (view === "table" || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) || e.metaKey || e.ctrlKey || e.altKey || proposals.length) return;
       const props = meta?.properties ?? [];
       if (e.key === "a") void accept();
       else if (e.key === "s" || e.key === "ArrowRight") go(idx + 1);
@@ -148,9 +151,9 @@ export default function ReviewPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [accept, go, idx, meta, draft, card, proposals.length]);
+  }, [accept, go, idx, meta, draft, card, proposals.length, view]);
 
-  const setFilter = (f: string) => router.push({ query: { ...(quarter ? { q: quarter } : {}), f } });
+  const setFilter = (f: string) => router.push({ query: { ...(quarter ? { q: quarter } : {}), f, ...(view === "table" ? { v: "table" } : {}) } });
   const accountLabel = (id: string) => meta?.accounts.find((a) => a.id === id)?.label ?? id;
 
   const saveFlag = async () => {
@@ -205,6 +208,13 @@ export default function ReviewPage() {
             ))}
           </div>
         )}
+        <div className="flex rounded-md border border-border text-sm" role="group" aria-label="View">
+          {(["cards", "table"] as const).map((v) => (
+            <button key={v} onClick={() => setView(v)} className={cn("px-3 py-1 first:rounded-l-md last:rounded-r-md hover:bg-muted", view === v && "bg-muted font-medium")}>
+              {v === "cards" ? "Cards" : "Table"}
+            </button>
+          ))}
+        </div>
         <span className="ml-auto">
           <ContextButton />
         </span>
@@ -228,7 +238,22 @@ export default function ReviewPage() {
         </Card>
       )}
 
-      {finished && list && list.cards.length > 0 && (
+      {view === "table" && list && meta && list.cards.length > 0 && (
+        <ReviewTable
+          cards={list.cards}
+          categories={list.categories}
+          properties={meta.properties}
+          onSaved={(before, after) =>
+            setList((l) => l && { ...l, cards: l.cards.map((c) => (c.key === after.key ? after : c)), needs: Math.max(0, l.needs - (before.reasons.length && !after.reasons.length ? 1 : 0)) })
+          }
+          onOpen={(i) => {
+            go(i);
+            setView("cards");
+          }}
+        />
+      )}
+
+      {view === "cards" && finished && list && list.cards.length > 0 && (
         <Card className="max-w-3xl">
           <p className="flex items-center gap-2 text-lg font-medium">
             <Check className="h-5 w-5 text-ok" />
@@ -255,7 +280,7 @@ export default function ReviewPage() {
         </Card>
       )}
 
-      {!finished && card && draft && meta && list && (
+      {view === "cards" && !finished && card && draft && meta && list && (
         <>
           <div className="mb-3 max-w-3xl">
             <div className="mb-1 flex justify-between text-sm text-muted-foreground">

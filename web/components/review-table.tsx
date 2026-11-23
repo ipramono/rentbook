@@ -1,0 +1,178 @@
+import { Flag, Sparkles } from "lucide-react";
+import * as React from "react";
+import { Badge } from "@/components/ui/badge";
+import { postJSON, type DecisionResult, type Property, type ReviewCard } from "@/lib/api";
+import { reasonLabel } from "@/lib/labels";
+import { cn } from "@/lib/utils";
+
+const postingMonth = (date: string) => `${date.slice(6, 10)}-${date.slice(0, 2)}`;
+type SortKey = "date" | "amount" | "category" | "property" | "account";
+
+// The whole quarter as one table. Category and property save on change (as a
+// decision, keeping the row's month and note); the description opens the card.
+export function ReviewTable({
+  cards,
+  categories,
+  properties,
+  onSaved,
+  onOpen,
+}: {
+  cards: ReviewCard[];
+  categories: string[];
+  properties: Property[];
+  onSaved: (before: ReviewCard, after: ReviewCard) => void;
+  onOpen: (index: number) => void;
+}) {
+  const [search, setSearch] = React.useState("");
+  const [sort, setSort] = React.useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: false });
+  const [saving, setSaving] = React.useState<string>();
+  const [error, setError] = React.useState<string>();
+
+  const rows = React.useMemo(() => {
+    const s = search.trim().toLowerCase();
+    const list = cards
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => !s || [c.description, c.category, c.property, c.account, c.amount.text, c.note ?? ""].some((x) => x.toLowerCase().includes(s)));
+    const val = (c: ReviewCard): string | number => {
+      switch (sort.key) {
+        case "date":
+          return c.date.slice(6, 10) + c.date.slice(0, 2) + c.date.slice(3, 5);
+        case "amount":
+          return c.amount.cents;
+        case "category":
+          return c.category;
+        case "property":
+          return c.property;
+        default:
+          return c.account;
+      }
+    };
+    list.sort((a, b) => {
+      const x = val(a.c), y = val(b.c);
+      const r = x < y ? -1 : x > y ? 1 : a.i - b.i;
+      return sort.desc ? -r : r;
+    });
+    return list;
+  }, [cards, search, sort]);
+
+  const save = async (c: ReviewCard, change: { category?: string; property?: string }) => {
+    const category = change.category ?? c.category;
+    const property = change.property ?? c.property;
+    if (!category) return;
+    setSaving(c.key);
+    setError(undefined);
+    try {
+      const res = await postJSON<DecisionResult>("/decisions", {
+        key: c.key,
+        category,
+        property,
+        period: c.period === postingMonth(c.date) ? "" : c.period,
+        note: c.note ?? "",
+      });
+      onSaved(c, res.card);
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setSaving(undefined);
+    }
+  };
+
+  const total = rows.reduce((s, { c }) => s + c.amount.cents, 0);
+  const head = (key: SortKey, label: string, cls = "") => (
+    <th className={cn("cursor-pointer select-none px-2 py-2 font-medium hover:text-foreground", cls)} onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : false }))}>
+      {label}
+      {sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}
+    </th>
+  );
+  const select = "w-full rounded border border-border bg-background px-1 py-0.5 text-sm disabled:opacity-50";
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
+        <input
+          aria-label="Search rows"
+          placeholder="Search description, category, amount…"
+          className="w-80 rounded-md border border-border bg-background px-2 py-1"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <span className="text-muted-foreground">
+          {rows.length} row{rows.length === 1 ? "" : "s"} · net {(total < 0 ? "-$" : "$") + (Math.abs(total) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
+        {error && <span className="text-warn">{error}</span>}
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-left text-muted-foreground">
+            <tr>
+              {head("date", "Date", "w-24")}
+              {head("account", "Account", "w-32")}
+              <th className="px-2 py-2 font-medium">Description</th>
+              {head("amount", "Amount", "w-28 text-right")}
+              {head("category", "Category", "w-52")}
+              {head("property", "Property", "w-24")}
+              <th className="w-40 px-2 py-2 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ c, i }) => (
+              <tr key={c.key} className={cn("border-t border-border align-top", c.reasons.length > 0 && "bg-warn/5")}>
+                <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{c.date}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">{c.account}</td>
+                <td className="px-2 py-1.5">
+                  <button className="text-left font-mono text-xs hover:underline" title="Open as a card" onClick={() => onOpen(i)}>
+                    {c.description}
+                  </button>
+                  {c.note && <div className="text-xs text-muted-foreground">{c.note}</div>}
+                </td>
+                <td className={cn("whitespace-nowrap px-2 py-1.5 text-right tabular-nums", c.amount.cents > 0 && "text-ok")}>{c.amount.text}</td>
+                <td className="px-2 py-1">
+                  <select aria-label="Category" className={select} value={c.category} disabled={saving === c.key} onChange={(e) => void save(c, { category: e.target.value })}>
+                    {!c.category && <option value="">(pick)</option>}
+                    {!categories.includes(c.category) && c.category && <option>{c.category}</option>}
+                    {categories.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-2 py-1">
+                  <select aria-label="Property" className={select} value={c.property} disabled={saving === c.key || !c.category} onChange={(e) => void save(c, { property: e.target.value })}>
+                    {!c.property && <option value="">(pick)</option>}
+                    {properties.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.code}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-2 py-1.5">
+                  <div className="flex flex-wrap gap-1">
+                    {c.reasons.map((r) => (
+                      <Badge key={r} tone="warn">
+                        {reasonLabel[r] ?? r}
+                      </Badge>
+                    ))}
+                    {c.reasons.length === 0 && c.categorySource === "decision" && <Badge tone="ok">decided</Badge>}
+                    {c.categorySource.startsWith("ai") && (
+                      <Badge>
+                        <Sparkles className="mr-1 h-3 w-3" />
+                        AI
+                      </Badge>
+                    )}
+                    {c.flagged && (
+                      <Badge>
+                        <Flag className="mr-1 h-3 w-3" />
+                        call
+                      </Badge>
+                    )}
+                    {saving === c.key && <span className="text-xs text-muted-foreground">saving…</span>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
