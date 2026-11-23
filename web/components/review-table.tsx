@@ -1,6 +1,7 @@
 import { Flag, Sparkles } from "lucide-react";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { postJSON, type DecisionResult, type Property, type ReviewCard } from "@/lib/api";
 import { reasonLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,14 @@ export function ReviewTable({
   const [sort, setSort] = React.useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: false });
   const [saving, setSaving] = React.useState<string>();
   const [error, setError] = React.useState<string>();
+  const [ticked, setPicked] = React.useState<Set<string>>(new Set());
+  // Only rows still listed count (the filter or quarter may have changed).
+  const picked = React.useMemo(() => {
+    const keys = new Set(cards.map((c) => c.key));
+    return new Set([...ticked].filter((k) => keys.has(k)));
+  }, [ticked, cards]);
+  const [bulk, setBulk] = React.useState({ category: "", property: "" });
+  const [bulkBusy, setBulkBusy] = React.useState(false);
 
   const rows = React.useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -80,6 +89,34 @@ export function ReviewTable({
   };
 
   const total = rows.reduce((s, { c }) => s + c.amount.cents, 0);
+  const visible = rows.map(({ c }) => c.key);
+  const allPicked = visible.length > 0 && visible.every((k) => picked.has(k));
+  const toggle = (k: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(visible));
+  const applyBulk = async () => {
+    if (!bulk.category || !bulk.property || picked.size === 0) return;
+    setBulkBusy(true);
+    setError(undefined);
+    try {
+      const res = await postJSON<{ cards: ReviewCard[] }>("/decisions/bulk", { keys: [...picked], category: bulk.category, property: bulk.property });
+      const before = new Map(cards.map((c) => [c.key, c]));
+      for (const after of res.cards) {
+        const b = before.get(after.key);
+        if (b) onSaved(b, after);
+      }
+      setPicked(new Set());
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
   const head = (key: SortKey, label: string, cls = "") => (
     <th className={cn("cursor-pointer select-none px-2 py-2 font-medium hover:text-foreground", cls)} onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : false }))}>
       {label}
@@ -103,10 +140,42 @@ export function ReviewTable({
         </span>
         {error && <span className="text-warn">{error}</span>}
       </div>
+      {picked.size > 0 && !readOnly && (
+        <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-background p-2 text-sm shadow-sm">
+          <span className="font-medium">
+            {picked.size} row{picked.size === 1 ? "" : "s"} ticked
+          </span>
+          <span className="text-muted-foreground">set</span>
+          <select aria-label="Category for ticked rows" className="rounded border border-border bg-background px-1 py-0.5" value={bulk.category} onChange={(e) => setBulk({ ...bulk, category: e.target.value })}>
+            <option value="">category…</option>
+            {categories.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <select aria-label="Property for ticked rows" className="rounded border border-border bg-background px-1 py-0.5" value={bulk.property} onChange={(e) => setBulk({ ...bulk, property: e.target.value })}>
+            <option value="">property…</option>
+            {properties.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.code}
+              </option>
+            ))}
+          </select>
+          <Button size="sm" onClick={() => void applyBulk()} disabled={bulkBusy || !bulk.category || !bulk.property}>
+            {bulkBusy ? "Saving…" : `Apply to ${picked.size} row${picked.size === 1 ? "" : "s"}`}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
+            Clear
+          </Button>
+          <span className="text-xs text-muted-foreground">Each row keeps its own month and note.</span>
+        </div>
+      )}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-muted-foreground">
             <tr>
+              <th className="w-8 px-2 py-2">
+                <input type="checkbox" aria-label="Tick all shown rows" checked={allPicked} onChange={toggleAll} disabled={readOnly} />
+              </th>
               {head("date", "Date", "w-24")}
               {head("account", "Account", "w-32")}
               <th className="px-2 py-2 font-medium">Description</th>
@@ -118,7 +187,10 @@ export function ReviewTable({
           </thead>
           <tbody>
             {rows.map(({ c, i }) => (
-              <tr key={c.key} className={cn("border-t border-border align-top", c.reasons.length > 0 && "bg-warn/5")}>
+              <tr key={c.key} className={cn("border-t border-border align-top", c.reasons.length > 0 && "bg-warn/5", picked.has(c.key) && "bg-primary/5")}>
+                <td className="px-2 py-1.5">
+                  <input type="checkbox" aria-label="Tick row" checked={picked.has(c.key)} onChange={() => toggle(c.key)} disabled={readOnly} />
+                </td>
                 <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{c.date}</td>
                 <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">{c.account}</td>
                 <td className="px-2 py-1.5">

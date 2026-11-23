@@ -769,7 +769,12 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    refresh). Per-file results are shown (read / new / already present, warnings, errors with
    file:line). A file whose account can't be detected asks which account it is.
 3. **Review:** **one card at a time**, the default filter is "needs review", and a toggle shows
-   every row in the quarter. Each card shows the account, date, amount, description,
+   every row in the quarter. A **Cards / Table** switch (owner request 2026-11-23) shows the
+   same filter as one sortable, searchable table; category and property save on change, a
+   description opens that row as a card. **Bulk edit** (owner decision 2026-11-23): tick rows
+   (or all shown) and set **category + property** for all of them in one request
+   (`POST /decisions/bulk`, all or nothing); each row keeps its own month and note, flags
+   resolve as for a single decision, and a row in a closed quarter refuses the request. Each card shows the account, date, amount, description,
    category/property/month with their source, review reasons and detail. Actions: accept,
    category, property (buttons per property), month, note, skip, with keyboard shortcuts
    (`a`, `c`, `p`, `m`, `n`, `s`, `←/→`). Saves after every card, exactly like CLI review
@@ -847,7 +852,7 @@ Laptop/desktop layouts only.
 ### 17.5 API (JSON, all under `/api`, same-origin)
 
 `GET /status?quarter=` · `POST /import` (multipart) · `GET /review?quarter=&all=` ·
-`POST /decisions` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
+`POST /decisions` · `POST /decisions/bulk` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
 `GET /export?quarter=` (per property: row count, TSV row block, totals; late items) ·
 `POST /quarters/{q}/close` · `POST /quarters/{q}/reopen` · `GET /annual?year=` ·
 `POST /ai/preview` · `POST /ai/send` · `POST /ai/ask/preview` · `POST /ai/ask` ·

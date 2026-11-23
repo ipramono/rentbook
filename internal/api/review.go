@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -227,20 +228,8 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	note := strings.TrimSpace(req.Note)
-	if f, ok := flags[t.Key]; ok {
-		// Deciding a flagged card resolves the flag; keep the question with the decision.
-		if q := strings.TrimSpace(f.Question); q != "" && !strings.Contains(note, q) {
-			note = strings.TrimSpace(strings.Join([]string{note, "Discussed: " + q}, "; "))
-			note = strings.TrimPrefix(note, "; ")
-		}
-		if err := s.opt.Store.ClearFlag(ctx, t.Key); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-	}
-	d := core.Decision{Key: t.Key, Category: cat, Property: req.Property, Period: req.Period, Note: note, DecidedAt: time.Now()}
-	if err := s.opt.Store.SaveDecision(ctx, d); err != nil {
+	d, err := s.saveDecision(ctx, core.Decision{Key: t.Key, Category: cat, Property: req.Property, Period: req.Period, Note: strings.TrimSpace(req.Note), DecidedAt: time.Now()}, flags)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -259,6 +248,20 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, decisionResp{
 		Card: s.card(updated, newFlags), Proposals: s.proposals(eng, t, d, all), Summary: sum.String(),
 	})
+}
+
+// saveDecision stores an owner decision. Deciding a flagged row resolves the
+// flag; its question is kept in the decision's note.
+func (s *Server) saveDecision(ctx context.Context, d core.Decision, flags map[string]core.Flag) (core.Decision, error) {
+	if f, ok := flags[d.Key]; ok {
+		if q := strings.TrimSpace(f.Question); q != "" && !strings.Contains(d.Note, q) {
+			d.Note = strings.TrimPrefix(strings.TrimSpace(strings.Join([]string{d.Note, "Discussed: " + q}, "; ")), "; ")
+		}
+		if err := s.opt.Store.ClearFlag(ctx, d.Key); err != nil {
+			return d, err
+		}
+	}
+	return d, s.opt.Store.SaveDecision(ctx, d)
 }
 
 func (s *Server) isProperty(code string) bool {
