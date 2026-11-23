@@ -674,6 +674,7 @@ CI to pass, with no direct pushes.
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Export & close (2026-11-23) | Copy the row block only per property tab (paste at B5), no totals block. Closing locks the quarter's rows (no edits; rules don't change them); "Reopen quarter" unlocks and is recorded. |
 | Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
 | Ask Claude at no per-use cost (2026-11-22) | Default is "Copy for Claude": paste the redacted text into the Claude app (subscription); paste the answer back to apply it. The API Send stays optional. |
 | Ask Claude in review (2026-11-22) | Per-card chat: explanation + suggested category/property, "Apply to card", follow-ups; redacted, deny-list on the owner's text too, preview always available, sending only when AI is enabled. |
@@ -813,11 +814,20 @@ web/                   Next.js + TypeScript, static export (output: "export"),
 4. **Reconcile:** matched and unmatched card payments, non-designated payers, who owes whom per
    property pair (opening, entries, closing), unpaid card shares (stale flagged), unpaired
    transfers.
-5. **Export & close:** per property, **"Copy rows"** puts the ledger on the clipboard
-   **tab-separated** in the sheet's formats, to paste at cell B5 of the tab, plus a CSV download.
-   Totals, due-to/from and late items are downloadable. **Close quarter** has a confirmation
-   dialog, the same refusal and warnings as the CLI, and the annual summary for the quarter's
-   year.
+5. **Export & close:** per property, **"Copy <code> rows"** puts the **row block only** on the
+   clipboard (owner decision 2026-11-23): tab-separated, columns B..H in the sheet's formats, no
+   header, no totals, to paste at cell **B5** of the `<code>Q<n>` tab. Copying is off while any
+   row of the quarter needs review. P&L totals per property are shown on screen to check against
+   the sheet (not copied). Late items are listed with the tab they belong to. CSV files (ledger,
+   totals, late items, due-to/from) stay in the CLI (`rentbook export`, `rentbook reconcile`);
+   the annual summary is the Year screen.
+   **Close quarter** (inline confirmation; refused while rows need review) **locks** the
+   quarter (owner decision 2026-11-23): a row whose period is in a closed quarter can't be
+   decided or changed (the API answers 409), and categorization keeps its stored result (new
+   rules and payment matching don't change it). A row posted *after* the closed quarter but
+   moved into it is a late item and stays editable. **Reopen quarter** removes the lock, is
+   recorded (`quarter_reopens`: quarter, reopened_at; the screen shows the last reopen), and
+   re-runs categorization so pending changes apply. Review shows a closed quarter read-only.
 
 6. **Reviewing with partners (Zoom screen share).** The owner drives `rentbook serve` and
    shares the screen; partners watch or use Zoom remote control. They don't get their own
@@ -838,7 +848,8 @@ Laptop/desktop layouts only.
 
 `GET /status?quarter=` · `POST /import` (multipart) · `GET /review?quarter=&all=` ·
 `POST /decisions` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
-`GET /export?quarter=&property=&format=tsv|csv` · `POST /close` · `GET /annual?year=` ·
+`GET /export?quarter=` (per property: row count, TSV row block, totals; late items) ·
+`POST /quarters/{q}/close` · `POST /quarters/{q}/reopen` · `GET /annual?year=` ·
 `POST /ai/preview` · `POST /ai/send` · `POST /ai/ask/preview` · `POST /ai/ask` ·
 `POST /flags` · `DELETE /flags/{key}` ·
 `GET /summary?since=`. Errors return JSON `{error}` with file:line when the

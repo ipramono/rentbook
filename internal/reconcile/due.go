@@ -296,3 +296,31 @@ func compact[T any](s []T, keep func(T) bool) []T {
 	}
 	return out
 }
+
+// IssueCount counts what reconciliation flags for quarter q: payments from a
+// non-designated account, unmatched payments, unpaired transfers, and stale
+// unpaid card shares.
+func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter) int {
+	end := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 3, -1)
+	p := MatchPayments(cfg, txns)
+	led := DueToFrom(cfg, txns, end)
+	n := 0
+	for _, m := range p.NonDesignated() {
+		if q.Contains(m.Card.Period) {
+			n++
+		}
+	}
+	for _, ts := range [][]core.Transaction{p.UnmatchedCard, p.UnmatchedChecking, led.UnpairedTransfers} {
+		for _, t := range ts {
+			if q.Contains(t.Period) {
+				n++
+			}
+		}
+	}
+	for _, u := range led.Unpaid {
+		if u.Stale {
+			n++
+		}
+	}
+	return n
+}

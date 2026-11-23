@@ -398,5 +398,47 @@ func (s *Store) ClosedQuarters(ctx context.Context) (map[string]time.Time, error
 	return out, rows.Err()
 }
 
+// ReopenQuarter implements store.Store.
+func (s *Store) ReopenQuarter(ctx context.Context, q core.Quarter, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `DELETE FROM closed_quarters WHERE quarter = ?`, q.String())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%s is not closed", q)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO quarter_reopens (quarter, reopened_at) VALUES (?, ?)`, q.String(), at.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Reopened implements store.Store.
+func (s *Store) Reopened(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT quarter, MAX(reopened_at) FROM quarter_reopens GROUP BY quarter`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var q, at string
+		if err := rows.Scan(&q, &at); err != nil {
+			return nil, err
+		}
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: bad reopened_at %q", at)
+		}
+		out[q] = t
+	}
+	return out, rows.Err()
+}
+
 // Close implements store.Store.
 func (s *Store) Close() error { return s.db.Close() }

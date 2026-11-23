@@ -26,6 +26,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/ask/preview", s.handleAskPreview)
 	mux.HandleFunc("POST /api/ai/ask", s.handleAsk)
 	mux.HandleFunc("GET /api/context", s.handleContext)
+	mux.HandleFunc("GET /api/export", s.handleExport)
+	mux.HandleFunc("POST /api/quarters/{quarter}/close", s.handleClose)
+	mux.HandleFunc("POST /api/quarters/{quarter}/reopen", s.handleReopen)
 }
 
 type propertyJSON struct {

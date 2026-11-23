@@ -226,6 +226,27 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("reopen quarter", func(t *testing.T) {
+		s := newStore(t)
+		q := core.Quarter{Year: 2026, Q: 1}
+		if err := s.ReopenQuarter(ctx, q, time.Unix(500, 0).UTC()); err == nil {
+			t.Error("reopening an open quarter should fail")
+		}
+		_ = s.CloseQuarter(ctx, q, time.Unix(1000, 0).UTC())
+		if err := s.ReopenQuarter(ctx, q, time.Unix(2000, 0).UTC()); err != nil {
+			t.Fatal(err)
+		}
+		closed, _ := s.ClosedQuarters(ctx)
+		re, err := s.Reopened(ctx)
+		if _, still := closed["2026Q1"]; still || err != nil || !re["2026Q1"].Equal(time.Unix(2000, 0).UTC()) {
+			t.Errorf("closed %v, reopened %v, %v", closed, re, err)
+		}
+		_ = s.CloseQuarter(ctx, q, time.Unix(3000, 0).UTC()) // closing again takes the new time
+		if closed, _ = s.ClosedQuarters(ctx); !closed["2026Q1"].Equal(time.Unix(3000, 0).UTC()) {
+			t.Errorf("re-close: %v", closed)
+		}
+	})
+
 	t.Run("filter and order", func(t *testing.T) {
 		s := newStore(t)
 		if _, err := s.Import(ctx, batch, []core.Transaction{c, b, a2, a}); err != nil {

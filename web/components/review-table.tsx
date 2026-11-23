@@ -16,12 +16,14 @@ export function ReviewTable({
   properties,
   onSaved,
   onOpen,
+  readOnly = false,
 }: {
   cards: ReviewCard[];
   categories: string[];
   properties: Property[];
   onSaved: (before: ReviewCard, after: ReviewCard) => void;
   onOpen: (index: number) => void;
+  readOnly?: boolean;
 }) {
   const [search, setSearch] = React.useState("");
   const [sort, setSort] = React.useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: false });
@@ -127,7 +129,7 @@ export function ReviewTable({
                 </td>
                 <td className={cn("whitespace-nowrap px-2 py-1.5 text-right tabular-nums", c.amount.cents > 0 && "text-ok")}>{c.amount.text}</td>
                 <td className="px-2 py-1">
-                  <select aria-label="Category" className={select} value={c.category} disabled={saving === c.key} onChange={(e) => void save(c, { category: e.target.value })}>
+                  <select aria-label="Category" className={select} value={c.category} disabled={readOnly || saving === c.key} onChange={(e) => void save(c, { category: e.target.value })}>
                     {!c.category && <option value="">(pick)</option>}
                     {!categories.includes(c.category) && c.category && <option>{c.category}</option>}
                     {categories.map((x) => (
@@ -136,7 +138,7 @@ export function ReviewTable({
                   </select>
                 </td>
                 <td className="px-2 py-1">
-                  <select aria-label="Property" className={select} value={c.property} disabled={saving === c.key || !c.category} onChange={(e) => void save(c, { property: e.target.value })}>
+                  <select aria-label="Property" className={select} value={c.property} disabled={readOnly || saving === c.key || !c.category} onChange={(e) => void save(c, { property: e.target.value })}>
                     {!c.property && <option value="">(pick)</option>}
                     {properties.map((p) => (
                       <option key={p.code} value={p.code}>

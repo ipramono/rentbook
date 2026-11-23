@@ -42,7 +42,8 @@ type reviewJSON struct {
 	Needs      int        `json:"needs"`
 	Flagged    int        `json:"flagged"`
 	All        int        `json:"all"`
-	Categories []string   `json:"categories"` // what the owner may pick
+	Categories []string   `json:"categories"`         // what the owner may pick
+	ClosedAt   string     `json:"closedAt,omitempty"` // the quarter is closed: rows are read-only
 }
 
 // pickable categories: Due To/From is derived, never picked (SPEC.md §3.1).
@@ -103,6 +104,11 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		return inQ[i].AccountID < inQ[j].AccountID
 	})
 	out := reviewJSON{Quarter: q.String(), Filter: filter, Cards: []cardJSON{}, Categories: pickable()}
+	if closed, err := s.opt.Store.ClosedQuarters(ctx); err == nil {
+		if at, ok := closed[q.String()]; ok {
+			out.ClosedAt = at.Format("01/02/2006")
+		}
+	}
 	for _, t := range inQ {
 		_, flagged := flags[t.Key]
 		out.All++
@@ -210,6 +216,10 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 	t, all, err := s.find(r, req.Key)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	if err := s.lockedErr(r, t, req.Period); err != nil {
+		writeErr(w, http.StatusConflict, err)
 		return
 	}
 	flags, err := s.opt.Store.Flags(ctx)

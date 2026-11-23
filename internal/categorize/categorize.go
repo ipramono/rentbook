@@ -11,6 +11,7 @@ import (
 	"github.com/ipramono/rentbook/internal/config"
 	"github.com/ipramono/rentbook/internal/core"
 	"github.com/ipramono/rentbook/internal/reconcile"
+	"github.com/ipramono/rentbook/internal/report"
 	"github.com/ipramono/rentbook/internal/rules"
 	"github.com/ipramono/rentbook/internal/store"
 )
@@ -113,9 +114,30 @@ func Run(ctx context.Context, cfg *config.Config, eng *rules.Engine, st store.St
 	if err != nil {
 		return Summary{}, err
 	}
+	closed, err := st.ClosedQuarters(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
 	sum := Summary{Total: len(txns), ByReason: map[string]int{}}
 	out := make([]core.Transaction, len(txns))
+	frozen := map[string]bool{}
 	for i, t := range txns {
+		// Rows of a closed quarter keep what was closed (owner decision
+		// 2026-11-23): new rules and payment matching don't change them.
+		if _, locked := report.LockedBy(t, t.Period, closed); locked && t.PropertySource != "" {
+			out[i] = t
+			frozen[t.Key] = true
+			if _, ok := decisions[t.Key]; ok {
+				sum.Decided++
+			}
+			if t.NeedsReview() {
+				sum.NeedsReview++
+				for _, r := range t.ReviewReasons {
+					sum.ByReason[r]++
+				}
+			}
+			continue
+		}
 		var d *core.Decision
 		if dec, ok := decisions[t.Key]; ok {
 			d = &dec
@@ -148,7 +170,7 @@ func Run(ctx context.Context, cfg *config.Config, eng *rules.Engine, st store.St
 	}
 	for _, m := range reconcile.MatchPayments(cfg, out).Matches {
 		i := byKey[m.Card.Key]
-		if out[i].PropertySource == "decision" {
+		if out[i].PropertySource == "decision" || frozen[m.Card.Key] {
 			continue
 		}
 		out[i].Property = owner[m.Checking.AccountID]

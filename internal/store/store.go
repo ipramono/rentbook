@@ -63,6 +63,11 @@ type Store interface {
 	CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error
 	// ClosedQuarters returns closed quarters ("2026Q3") and when they were closed.
 	ClosedQuarters(ctx context.Context) (map[string]time.Time, error)
+	// ReopenQuarter removes a quarter's closed mark and records when it was
+	// reopened. Reopening a quarter that isn't closed is an error.
+	ReopenQuarter(ctx context.Context, q core.Quarter, at time.Time) error
+	// Reopened returns, per quarter, when it was last reopened.
+	Reopened(ctx context.Context) (map[string]time.Time, error)
 	Close() error
 }
 

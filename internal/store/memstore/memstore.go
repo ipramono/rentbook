@@ -19,12 +19,13 @@ type Store struct {
 	decisions   map[string]core.Decision
 	suggestions map[string]core.Suggestion
 	closed      map[string]time.Time
+	reopened    map[string]time.Time
 	flags       map[string]core.Flag
 }
 
 // New returns an empty store.
 func New() *Store {
-	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}, flags: map[string]core.Flag{}}
+	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}, reopened: map[string]time.Time{}, flags: map[string]core.Flag{}}
 }
 
 // Import implements store.Store.
@@ -203,3 +204,26 @@ func (s *Store) ClosedQuarters(_ context.Context) (map[string]time.Time, error) 
 func (s *Store) Close() error { return nil }
 
 var _ store.Store = (*Store)(nil)
+
+// ReopenQuarter implements store.Store.
+func (s *Store) ReopenQuarter(_ context.Context, q core.Quarter, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.closed[q.String()]; !ok {
+		return fmt.Errorf("%s is not closed", q)
+	}
+	delete(s.closed, q.String())
+	s.reopened[q.String()] = at
+	return nil
+}
+
+// Reopened implements store.Store.
+func (s *Store) Reopened(_ context.Context) (map[string]time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]time.Time, len(s.reopened))
+	for k, v := range s.reopened {
+		out[k] = v
+	}
+	return out, nil
+}

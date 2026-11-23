@@ -89,7 +89,7 @@ export default function ReviewPage() {
   );
 
   const accept = React.useCallback(async () => {
-    if (!card || !draft || busy) return;
+    if (!card || !draft || busy || list?.closedAt) return;
     if (!draft.category) {
       setError("Pick a category first.");
       catRef.current?.focus();
@@ -118,7 +118,7 @@ export default function ReviewPage() {
     } finally {
       setBusy(false);
     }
-  }, [card, draft, busy, idx, go]);
+  }, [card, draft, busy, idx, go, list?.closedAt]);
 
   const resolveProposal = (p: Proposal, added: string | null) => {
     const left = proposals.filter((x) => x !== p);
@@ -238,11 +238,24 @@ export default function ReviewPage() {
         </Card>
       )}
 
+      {list?.closedAt && (
+        <Card className="mb-4 max-w-3xl border-primary/30 bg-primary/5">
+          <p className="text-sm">
+            <span className="font-medium">{list.quarter} is closed</span> (since {list.closedAt}). Its rows are read-only here. To change one, reopen the quarter on{" "}
+            <Link href={{ pathname: "/export/", query: { q: list.quarter } }} className="text-primary underline">
+              Export &amp; close
+            </Link>
+            .
+          </p>
+        </Card>
+      )}
+
       {view === "table" && list && meta && list.cards.length > 0 && (
         <ReviewTable
           cards={list.cards}
           categories={list.categories}
           properties={meta.properties}
+          readOnly={!!list.closedAt}
           onSaved={(before, after) =>
             setList((l) => l && { ...l, cards: l.cards.map((c) => (c.key === after.key ? after : c)), needs: Math.max(0, l.needs - (before.reasons.length && !after.reasons.length ? 1 : 0)) })
           }
@@ -436,7 +449,7 @@ export default function ReviewPage() {
                 </Button>
                 {decided ? (
                   <>
-                    <Button variant="outline" onClick={accept} disabled={busy} title="Save your changes to this card (a)">
+                    <Button variant="outline" onClick={accept} disabled={busy || !!list.closedAt} title="Save your changes to this card (a)">
                       <Check className="h-4 w-4" /> Save changes
                     </Button>
                     <Button onClick={() => go(idx + 1)} title="Next card (→)">
@@ -445,7 +458,7 @@ export default function ReviewPage() {
                   </>
                 ) : (
                   <>
-                    <Button onClick={accept} disabled={busy} title="Save and go to the next card (a)">
+                    <Button onClick={accept} disabled={busy || !!list.closedAt} title="Save and go to the next card (a)">
                       <Check className="h-4 w-4" /> Accept &amp; next <kbd className="text-xs opacity-70">a</kbd>
                     </Button>
                     <Button variant="outline" onClick={() => go(idx + 1)} title="Leave this card for later (s or →)">

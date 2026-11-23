@@ -18,30 +18,9 @@ import (
 	"github.com/ipramono/rentbook/internal/store"
 )
 
-func quarterBounds(q core.Quarter) (start, end time.Time) {
-	start = time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC)
-	return start, start.AddDate(0, 3, -1)
-}
-
 // unreconciledCount counts items in q that reconciliation could not explain.
 func unreconciledCount(c *common, txns []core.Transaction, q core.Quarter) int {
-	_, end := quarterBounds(q)
-	p := reconcile.MatchPayments(c.cfg, txns)
-	led := reconcile.DueToFrom(c.cfg, txns, end)
-	n := len(p.NonDesignated())
-	for _, ts := range [][]core.Transaction{p.UnmatchedCard, p.UnmatchedChecking, led.UnpairedTransfers} {
-		for _, t := range ts {
-			if q.Contains(t.Period) {
-				n++
-			}
-		}
-	}
-	for _, u := range led.Unpaid {
-		if u.Stale {
-			n++
-		}
-	}
-	return n
+	return reconcile.IssueCount(c.cfg, txns, q)
 }
 
 func runClose(args []string, stdout, stderr io.Writer) error {

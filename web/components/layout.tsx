@@ -9,7 +9,7 @@ const nav = [
   { href: "/import/", label: "Import", ready: true },
   { href: "/review/", label: "Review", ready: true },
   { href: "/reconcile/", label: "Reconcile", ready: false },
-  { href: "/export/", label: "Export & close", ready: false },
+  { href: "/export/", label: "Export & close", ready: true },
 ];
 
 export function Layout({ entity, children }: { entity?: string; children: React.ReactNode }) {

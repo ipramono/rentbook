@@ -100,7 +100,7 @@ export type ReviewCard = {
   flag?: string;
   flagged: boolean;
 };
-export type ReviewList = { quarter: string; filter: string; cards: ReviewCard[]; needs: number; flagged: number; all: number; categories: string[] };
+export type ReviewList = { quarter: string; filter: string; cards: ReviewCard[]; needs: number; flagged: number; all: number; categories: string[]; closedAt?: string };
 export type Proposal = {
   kind: "category" | "property";
   rule: string;
@@ -141,3 +141,16 @@ export async function downloadContext(): Promise<void> {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export type ExportTotal = { category: string; amount: Money };
+export type ExportProperty = { code: string; name: string; partial: boolean; scopeLabel?: string; rows: number; tsv: string; net: Money; totals: ExportTotal[] };
+export type LateItem = { belongsTo: string; property: string; date: string; description: string; amount: Money; category: string; source: string };
+export type ExportData = {
+  quarter: string;
+  needsReview: number;
+  issues: number;
+  closedAt?: string;
+  reopenedAt?: string;
+  properties: ExportProperty[];
+  lateItems: LateItem[];
+};
