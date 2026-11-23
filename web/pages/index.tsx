@@ -135,6 +135,8 @@ export default function Overview() {
                             missing → import
                           </Badge>
                         </Link>
+                      ) : a.state === "no_activity" ? (
+                        <Badge tone="ok">no activity</Badge>
                       ) : a.state === "quiet" ? (
                         <Badge>check</Badge>
                       ) : (

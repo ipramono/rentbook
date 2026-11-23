@@ -24,8 +24,14 @@ type Status struct {
 	FirstByAcct  map[string]time.Time // across all data
 	qFirst       map[string]time.Time // within this quarter
 	qLast        map[string]time.Time // within this quarter
-	QuarterEnd   time.Time
-	ClosedAt     time.Time // zero if open
+	// Running balances around the quarter (checking exports): the balance
+	// after each row on the last day before the quarter, and the balance
+	// before each row on the first day after it. Equal values prove there
+	// was no activity in between.
+	balBefore  map[string]balanceDay
+	balAfter   map[string]balanceDay
+	QuarterEnd time.Time
+	ClosedAt   time.Time // zero if open
 }
 
 // LatestQuarter returns the quarter of the latest accounting period present.
@@ -47,7 +53,9 @@ func LatestQuarter(txns []core.Transaction) (core.Quarter, bool) {
 // approximate property matches in Transaction.Detail.
 func BuildStatus(cfg *config.Config, txns []core.Transaction, q core.Quarter, approxPrefix string) Status {
 	s := Status{Quarter: q, ByProperty: map[string]int{}, ByReason: map[string]int{}, LatestByAcct: map[string]time.Time{}, FirstByAcct: map[string]time.Time{},
-		qFirst: map[string]time.Time{}, qLast: map[string]time.Time{}}
+		qFirst: map[string]time.Time{}, qLast: map[string]time.Time{},
+		balBefore: map[string]balanceDay{}, balAfter: map[string]balanceDay{}}
+	qStart := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC)
 	s.QuarterEnd = time.Date(q.Year, time.Month(q.Q*3), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, -1)
 	for _, t := range txns {
 		if f, ok := s.FirstByAcct[t.AccountID]; !ok || t.Date.Before(f) {
@@ -55,6 +63,14 @@ func BuildStatus(cfg *config.Config, txns []core.Transaction, q core.Quarter, ap
 		}
 		if t.Date.After(s.LatestByAcct[t.AccountID]) {
 			s.LatestByAcct[t.AccountID] = t.Date
+		}
+		if t.Balance != nil {
+			switch {
+			case t.Date.Before(qStart):
+				s.balBefore[t.AccountID] = s.balBefore[t.AccountID].add(t.Date, *t.Balance, true)
+			case t.Date.After(s.QuarterEnd):
+				s.balAfter[t.AccountID] = s.balAfter[t.AccountID].add(t.Date, *t.Balance-t.Amount, false)
+			}
 		}
 		if posted, err := core.QuarterOf(t.Date.Format(core.PeriodLayout)); err == nil && posted == q {
 			if f, ok := s.qFirst[t.AccountID]; !ok || t.Date.Before(f) {
@@ -117,7 +133,7 @@ func (s Status) Format(cfg *config.Config) string {
 	for _, a := range cfg.Accounts {
 		c := s.AccountCoverage(a.ID, time.Now())
 		mark := ""
-		if c.State != CoverageOK {
+		if c.State != CoverageOK && c.State != CoverageNoActivity {
 			mark = "  <- "
 		}
 		fmt.Fprintf(&b, "  %-12s %-12s %s%s\n", a.ID, a.SourceLabel, mark, c.Detail)
@@ -130,7 +146,10 @@ const (
 	CoverageOK      = "ok"      // imported data spans the quarter
 	CoverageQuiet   = "quiet"   // spans it, but the last row is well before its end
 	CoverageMissing = "missing" // part of the quarter has no imported data
-	CoverageNone    = "none"    // nothing imported for this account at all
+	// CoverageNoActivity: no rows in the quarter, and the running balance
+	// before and after it is the same, so there truly was no activity.
+	CoverageNoActivity = "no_activity"
+	CoverageNone       = "none" // nothing imported for this account at all
 )
 
 // AccountCoverage tells whether an account's imported data covers the
@@ -157,6 +176,9 @@ func (s Status) AccountCoverage(id string, now time.Time) AccountCoverage {
 	}
 	first, ok := s.qFirst[id]
 	if !ok {
+		if now.After(s.QuarterEnd) && s.balBefore[id].meets(s.balAfter[id]) {
+			return AccountCoverage{CoverageNoActivity, "no activity (balance unchanged across the quarter)"}
+		}
 		return AccountCoverage{CoverageMissing, "no transactions imported for this quarter"}
 	}
 	last := s.qLast[id]
@@ -167,4 +189,35 @@ func (s Status) AccountCoverage(id string, now time.Time) AccountCoverage {
 		return AccountCoverage{CoverageQuiet, fmt.Sprintf("first transaction %s (quiet account, or the export starts late)", first.Format("01/02/2006"))}
 	}
 	return AccountCoverage{CoverageOK, fmt.Sprintf("%s to %s", first.Format("01/02/2006"), last.Format("01/02/2006"))}
+}
+
+// balanceDay holds the balances seen on one boundary day: the latest day
+// before a quarter (keepLatest) or the earliest day after it.
+type balanceDay struct {
+	day      time.Time
+	balances []core.Money
+}
+
+func (b balanceDay) add(day time.Time, bal core.Money, keepLatest bool) balanceDay {
+	switch {
+	case b.day.IsZero(), keepLatest && day.After(b.day), !keepLatest && day.Before(b.day):
+		return balanceDay{day: day, balances: []core.Money{bal}}
+	case day.Equal(b.day):
+		b.balances = append(b.balances, bal)
+	}
+	return b
+}
+
+// meets reports whether a balance after the last row before the quarter
+// equals the balance before the first row after it. Rows on the same day can
+// come in any order, so any pair that matches proves continuity.
+func (b balanceDay) meets(after balanceDay) bool {
+	for _, x := range b.balances {
+		for _, y := range after.balances {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
 }

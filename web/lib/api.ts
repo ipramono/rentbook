@@ -26,7 +26,7 @@ export type Meta = {
   latest: string;
   aiEnabled: boolean;
 };
-export type AccountStatus = { id: string; label: string; state: "ok" | "quiet" | "missing" | "none"; detail: string };
+export type AccountStatus = { id: string; label: string; state: "ok" | "quiet" | "missing" | "none" | "no_activity"; detail: string };
 export type Status = {
   quarter: string;
   closedAt?: string;
