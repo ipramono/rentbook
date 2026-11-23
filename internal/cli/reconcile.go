@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ipramono/rentbook/internal/core"
 	"github.com/ipramono/rentbook/internal/reconcile"
@@ -41,7 +42,7 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rep := reconcile.Report(c.cfg, txns, q)
+	rep := reconcile.Report(c.cfg, txns, q, time.Now())
 	start, end := rep.Start, rep.End
 	label := func(id string) string { a, _ := c.cfg.Account(id); return a.SourceLabel }
 	line := func(t core.Transaction) string {

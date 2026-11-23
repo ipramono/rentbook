@@ -27,6 +27,9 @@ type Entry struct {
 	Amount         core.Money // positive
 	Keys           []string   // transactions that created the entry
 	Note           string
+	// Card shares: the dates of the charges the payment covered (the entry
+	// itself is dated on the payment).
+	ChargesFrom, ChargesTo time.Time
 }
 
 // Unpaid is a property's share of a card still not paid as of a date.
@@ -193,6 +196,12 @@ func DueToFrom(cfg *config.Config, txns []core.Transaction, asOf time.Time) Ledg
 						}
 						e.Amount += use
 						e.Keys = append(e.Keys, c.key)
+						if e.ChargesFrom.IsZero() || c.date.Before(e.ChargesFrom) {
+							e.ChargesFrom = c.date
+						}
+						if c.date.After(e.ChargesTo) {
+							e.ChargesTo = c.date
+						}
 					}
 				}
 				for _, q := range order {
@@ -300,24 +309,10 @@ func compact[T any](s []T, keep func(T) bool) []T {
 // IssueCount counts what reconciliation flags for quarter q: payments from a
 // non-designated account, unmatched payments, unpaired transfers, and stale
 // unpaid card shares.
-func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter) int {
-	end := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 3, -1)
-	p := MatchPayments(cfg, txns)
-	led := DueToFrom(cfg, txns, end)
-	n := 0
-	for _, m := range p.NonDesignated() {
-		if q.Contains(m.Card.Period) {
-			n++
-		}
-	}
-	for _, ts := range [][]core.Transaction{p.UnmatchedCard, p.UnmatchedChecking, led.UnpairedTransfers} {
-		for _, t := range ts {
-			if q.Contains(t.Period) {
-				n++
-			}
-		}
-	}
-	for _, u := range led.Unpaid {
+func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time) int {
+	r := Report(cfg, txns, q, now)
+	n := len(r.NonDesignated) + len(r.UnmatchedCard) + len(r.UnmatchedChecking) + len(r.UnpairedTransfers)
+	for _, u := range r.Unpaid {
 		if u.Stale {
 			n++
 		}
@@ -330,6 +325,8 @@ func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter) int
 type Pair struct {
 	A, B             string
 	Opening, Closing core.Money
+	New              core.Money            // net of this quarter's entries
+	Earlier          map[string]core.Money // the opening balance by the quarter its entries are dated in
 	Entries          []Entry
 }
 
@@ -346,8 +343,9 @@ type QuarterReport struct {
 }
 
 // Report builds the quarter's reconciliation. Payments are matched over all
-// data (they cross quarter ends); lists keep the quarter's rows.
-func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter) QuarterReport {
+// data (they cross quarter ends); lists keep the quarter's rows. Unpaid card
+// shares are aged as of the quarter's end, or as of now while it's running.
+func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time) QuarterReport {
 	start := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 3, -1)
 	r := QuarterReport{Start: start, End: end}
@@ -373,6 +371,13 @@ func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter) Quarter
 	r.UnmatchedCard, r.UnmatchedChecking = keep(p.UnmatchedCard), keep(p.UnmatchedChecking)
 	led := DueToFrom(cfg, txns, end)
 	r.Unpaid = led.Unpaid
+	ref := end
+	if today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC); today.Before(end) {
+		ref = today
+	}
+	for i := range r.Unpaid {
+		r.Unpaid[i].Stale = ref.Sub(r.Unpaid[i].Oldest) > StaleUnpaidDays*24*time.Hour
+	}
 	r.UnpairedTransfers = keep(led.UnpairedTransfers)
 	var codes []string
 	for _, pr := range cfg.Properties {
@@ -380,10 +385,26 @@ func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter) Quarter
 	}
 	for i, a := range codes {
 		for _, b := range codes[i+1:] {
-			pr := Pair{A: a, B: b, Opening: led.Balance(a, b, start.AddDate(0, 0, -1)), Closing: led.Balance(a, b, end)}
+			pr := Pair{A: a, B: b, Opening: led.Balance(a, b, start.AddDate(0, 0, -1)), Closing: led.Balance(a, b, end), Earlier: map[string]core.Money{}}
 			for _, e := range led.Entries {
-				if !e.Date.Before(start) && ((e.OwedBy == a && e.OwedTo == b) || (e.OwedBy == b && e.OwedTo == a)) {
+				var signed core.Money
+				switch {
+				case e.OwedBy == a && e.OwedTo == b:
+					signed = e.Amount
+				case e.OwedBy == b && e.OwedTo == a:
+					signed = -e.Amount
+				default:
+					continue
+				}
+				if e.Date.Before(start) {
+					eq, _ := core.QuarterOf(e.Date.Format(core.PeriodLayout))
+					pr.Earlier[eq.String()] += signed
+					if pr.Earlier[eq.String()] == 0 {
+						delete(pr.Earlier, eq.String())
+					}
+				} else if !e.Date.After(end) {
 					pr.Entries = append(pr.Entries, e)
+					pr.New += signed
 				}
 			}
 			if pr.Opening != 0 || pr.Closing != 0 || len(pr.Entries) > 0 {

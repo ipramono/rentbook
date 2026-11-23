@@ -2,6 +2,8 @@ package api
 
 import (
 	"net/http"
+	"sort"
+	"time"
 
 	"github.com/ipramono/rentbook/internal/core"
 	"github.com/ipramono/rentbook/internal/reconcile"
@@ -25,21 +27,31 @@ type nonDesignatedJSON struct {
 }
 
 type entryJSON struct {
-	Date   string    `json:"date"`
-	Kind   string    `json:"kind"`
-	OwedBy string    `json:"owedBy"`
-	OwedTo string    `json:"owedTo"`
-	Amount moneyJSON `json:"amount"`
-	Note   string    `json:"note"`
+	Date        string    `json:"date"`
+	ChargesFrom string    `json:"chargesFrom,omitempty"` // card shares: when the covered charges were made
+	ChargesTo   string    `json:"chargesTo,omitempty"`
+	Kind        string    `json:"kind"`
+	OwedBy      string    `json:"owedBy"`
+	OwedTo      string    `json:"owedTo"`
+	Amount      moneyJSON `json:"amount"`
+	Note        string    `json:"note"`
 }
 
 type pairJSON struct {
-	A       string      `json:"a"`
-	B       string      `json:"b"`
-	Opening string      `json:"opening"` // e.g. "SP owes WW $10.00" or "settled"
-	Closing string      `json:"closing"`
-	Settled bool        `json:"settled"` // closing balance is zero
-	Entries []entryJSON `json:"entries"`
+	A       string       `json:"a"`
+	B       string       `json:"b"`
+	Opening string       `json:"opening"` // e.g. "SP owes WW $10.00" or "settled"
+	Closing string       `json:"closing"`
+	Settled bool         `json:"settled"` // closing balance is zero
+	Carried string       `json:"carried"` // the opening balance, "settled" when zero
+	New     string       `json:"new"`     // net of this quarter's entries
+	Earlier []originJSON `json:"earlier"` // where the carried balance came from
+	Entries []entryJSON  `json:"entries"`
+}
+
+type originJSON struct {
+	Quarter string `json:"quarter"`
+	Text    string `json:"text"` // e.g. "SP owes FK $408.14"
 }
 
 type unpaidJSON struct {
@@ -53,6 +65,8 @@ type unpaidJSON struct {
 type reconcileJSON struct {
 	Quarter           string              `json:"quarter"`
 	End               string              `json:"end"`
+	AsOf              string              `json:"asOf"`    // card shares are aged as of this date
+	Running           bool                `json:"running"` // the quarter isn't over yet
 	Matched           int                 `json:"matched"`
 	NeedsReview       int                 `json:"needsReview"`
 	StaleDays         int                 `json:"staleDays"`
@@ -89,9 +103,14 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		}
 		return out
 	}
-	rep := reconcile.Report(cfg, txns, q)
+	now := time.Now()
+	rep := reconcile.Report(cfg, txns, q, now)
+	asOf, running := rep.End, false
+	if today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC); today.Before(rep.End) {
+		asOf, running = today, true
+	}
 	out := reconcileJSON{
-		Quarter: q.String(), End: rep.End.Format(sheet.DateLayout), Matched: rep.Matched, NeedsReview: len(report.Unresolved(txns, q)),
+		Quarter: q.String(), End: rep.End.Format(sheet.DateLayout), AsOf: asOf.Format(sheet.DateLayout), Running: running, Matched: rep.Matched, NeedsReview: len(report.Unresolved(txns, q)),
 		StaleDays: reconcile.StaleUnpaidDays, NonDesignated: []nonDesignatedJSON{}, UnmatchedCard: rows(rep.UnmatchedCard),
 		UnmatchedChecking: rows(rep.UnmatchedChecking), Pairs: []pairJSON{}, Unpaid: []unpaidJSON{}, UnpairedTransfers: rows(rep.UnpairedTransfers),
 	}
@@ -99,9 +118,22 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		out.NonDesignated = append(out.NonDesignated, nonDesignatedJSON{Card: row(m.Card), PaidBy: label(m.Checking.AccountID), PaidOn: m.Checking.Date.Format(sheet.DateLayout)})
 	}
 	for _, p := range rep.Pairs {
-		pj := pairJSON{A: p.A, B: p.B, Opening: reconcile.Owes(p.A, p.B, p.Opening), Closing: reconcile.Owes(p.A, p.B, p.Closing), Settled: p.Closing == 0, Entries: []entryJSON{}}
+		pj := pairJSON{A: p.A, B: p.B, Opening: reconcile.Owes(p.A, p.B, p.Opening), Closing: reconcile.Owes(p.A, p.B, p.Closing), Settled: p.Closing == 0,
+			Carried: reconcile.Owes(p.A, p.B, p.Opening), New: reconcile.Owes(p.A, p.B, p.New), Earlier: []originJSON{}, Entries: []entryJSON{}}
+		quarters := make([]string, 0, len(p.Earlier))
+		for q := range p.Earlier {
+			quarters = append(quarters, q)
+		}
+		sort.Strings(quarters)
+		for _, q := range quarters {
+			pj.Earlier = append(pj.Earlier, originJSON{Quarter: q, Text: reconcile.Owes(p.A, p.B, p.Earlier[q])})
+		}
 		for _, e := range p.Entries {
-			pj.Entries = append(pj.Entries, entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: e.Note})
+			ej := entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: e.Note}
+			if !e.ChargesFrom.IsZero() {
+				ej.ChargesFrom, ej.ChargesTo = e.ChargesFrom.Format(sheet.DateLayout), e.ChargesTo.Format(sheet.DateLayout)
+			}
+			pj.Entries = append(pj.Entries, ej)
 		}
 		out.Pairs = append(out.Pairs, pj)
 	}

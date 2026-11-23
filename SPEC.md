@@ -822,7 +822,12 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    repaying transfer is imported and categorized): matched and unmatched card payments,
    non-designated payers, who owes whom per property pair (opening, entries, closing), unpaid
    card shares (stale flagged), unpaired transfers. Same data as `rentbook reconcile`, from one
-   shared `reconcile.Report`.
+   shared `reconcile.Report`. Each section says whether it is a **running balance** (who owes
+   whom, unpaid card shares: everything since books start) or **this quarter only** (the check
+   lists). Each pair shows **carried from earlier** (broken down by the quarter the entries are
+   dated in), **new this quarter**, and the balance; a card share shows the dates of the
+   charges it covered as well as the payment date. While a quarter is still running, unpaid
+   card shares are aged as of **today** (not the quarter's end).
 5. **Export & close:** per property, **"Copy <code> rows"** puts the **row block only** on the
    clipboard (owner decision 2026-11-23): tab-separated, columns B..H in the sheet's formats, no
    header, no totals, to paste at cell **B5** of the `<code>Q<n>` tab. Copying is off while any

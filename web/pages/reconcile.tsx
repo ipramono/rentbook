@@ -83,7 +83,7 @@ export default function ReconcilePage() {
             ))}
           </select>
         )}
-        <span className="text-sm text-muted-foreground">view only · balances as of {d?.end}</span>
+        <span className="text-sm text-muted-foreground">view only{d ? ` · ${d.running ? `as of today, ${d.asOf} (quarter still running)` : `as of ${d.end}`}` : ""}</span>
       </div>
       {error && <p className="mb-4 text-sm text-warn">{error}</p>}
       {d && d.needsReview > 0 && (
@@ -104,7 +104,7 @@ export default function ReconcilePage() {
               <p className="text-xs text-muted-foreground">card-side payments paired with the checking payment that funded them</p>
             </Card>
             <Card>
-              <CardTitle>Who owes whom at quarter end</CardTitle>
+              <CardTitle>Who owes whom {d.running ? "now" : "at quarter end"}</CardTitle>
               {owing.length === 0 ? (
                 <p className="mt-1 flex items-center gap-2 text-lg font-medium">
                   <Check className="h-5 w-5 text-ok" /> all settled
@@ -120,11 +120,14 @@ export default function ReconcilePage() {
             <Card>
               <CardTitle>Things to check</CardTitle>
               <p className={cn("mt-1 text-2xl font-semibold tabular-nums", toCheck > 0 && "text-warn")}>{toCheck}</p>
-              <p className="text-xs text-muted-foreground">unmatched payments, other-account payers, lone transfers, stale card shares</p>
+              <p className="text-xs text-muted-foreground">this quarter only: unmatched payments, other-account payers, lone transfers, plus stale card shares</p>
             </Card>
           </div>
 
-          <h2 className="mb-2 text-lg font-semibold">Who owes whom</h2>
+          <h2 className="text-lg font-semibold">Who owes whom</h2>
+          <p className="mb-2 text-sm text-muted-foreground">
+            A <span className="font-medium text-foreground">running balance</span> since the books start: what was still owed before {d.quarter} carries into it until it&apos;s paid back (for example with a transfer between the two checking accounts).
+          </p>
           {d.pairs.length === 0 && <p className="mb-6 text-sm text-muted-foreground">Nothing owed between properties.</p>}
           <div className="mb-8 grid gap-4">
             {d.pairs.map((p) => (
@@ -133,8 +136,24 @@ export default function ReconcilePage() {
                   <h3 className="font-medium">
                     {p.a} <span className="text-muted-foreground">/</span> {p.b}
                   </h3>
-                  <span className="text-sm text-muted-foreground">
-                    opening: {p.opening} <ArrowRight className="inline h-3 w-3" /> closing: <span className={cn("font-medium", p.settled ? "text-ok" : "text-foreground")}>{p.closing}</span>
+                  <span className={cn("text-lg font-semibold", p.settled ? "text-ok" : "text-foreground")}>{p.settled ? "settled" : p.closing}</span>
+                </div>
+                <div className="mt-2 grid gap-1 text-sm sm:grid-cols-[12rem_1fr]">
+                  <span className="text-muted-foreground">Carried from earlier</span>
+                  <span>
+                    {p.carried}
+                    {p.earlier.length > 0 && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        (from {p.earlier.map((o) => `${o.quarter.slice(4)}: ${o.text}`).join("; ")})
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-muted-foreground">New in {d.quarter}</span>
+                  <span>{p.entries.length === 0 ? "nothing" : p.new}</span>
+                  <span className="text-muted-foreground">{d.running ? "Balance now" : "Balance at quarter end"}</span>
+                  <span className="font-medium">
+                    {p.carried} <ArrowRight className="inline h-3 w-3" /> {p.closing}
                   </span>
                 </div>
                 {p.entries.length === 0 ? (
@@ -150,7 +169,10 @@ export default function ReconcilePage() {
                           </td>
                           <td className="py-1.5 pr-3">
                             <span className="font-medium">{e.owedBy}</span> owes <span className="font-medium">{e.owedTo}</span>
-                            <div className="text-xs text-muted-foreground">{e.note}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {e.note}
+                              {e.chargesFrom && ` · charges from ${e.chargesFrom === e.chargesTo ? e.chargesFrom : `${e.chargesFrom} to ${e.chargesTo}`}, paid ${e.date}`}
+                            </div>
                           </td>
                           <td className="whitespace-nowrap py-1.5 text-right tabular-nums">{e.amount.text}</td>
                         </tr>
@@ -162,7 +184,10 @@ export default function ReconcilePage() {
             ))}
           </div>
 
-          <h2 className="mb-2 text-lg font-semibold">Unpaid card shares</h2>
+          <h2 className="text-lg font-semibold">Unpaid card shares</h2>
+          <p className="mb-2 text-sm text-muted-foreground">
+            Also a <span className="font-medium text-foreground">running</span> list: any card charge still unpaid {d.running ? "today" : `at ${d.end}`}, however old.
+          </p>
           <Card className="mb-8">
             {d.unpaid.length === 0 ? (
               <p className="flex items-center gap-2 text-sm">
@@ -185,7 +210,10 @@ export default function ReconcilePage() {
             )}
           </Card>
 
-          <h2 className="mb-2 text-lg font-semibold">To check</h2>
+          <h2 className="text-lg font-semibold">To check</h2>
+          <p className="mb-2 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">This quarter only</span>: rows booked in {d.quarter}.
+          </p>
           <Card className="space-y-3">
             <Check1
               title="Paid from an account not set up to pay that card"

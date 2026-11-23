@@ -90,3 +90,62 @@ func TestTransfers(t *testing.T) {
 		t.Errorf("balance FK->SP = %d", b)
 	}
 }
+
+// TestReportCarriedNewAndAging: a pair's opening balance is broken down by the
+// quarter its entries came from, this quarter's entries are summed as New, a
+// card share carries the dates of the charges it covered, and unpaid shares
+// in a running quarter are aged as of today, not the quarter's end.
+func TestReportCarriedNewAndAging(t *testing.T) {
+	txns := []core.Transaction{
+		tr("q1", "sp-checking", "WW", d(2, 10), -40000, core.RepairMaintenance), // Q1: WW owes SP 400
+		tr("w1", "shared-card", "SP", d(3, 18), -16000, core.Admin),             // Q1 charge: SP's item on WW's card
+		tr("p1", "shared-card", "WW", d(4, 8), 16000, core.Payment),             // Q2: WW's payment covers it
+		tr("q3", "sp-checking", "WW", d(8, 5), -5000, core.Utility),             // Q3: WW owes SP 50 more
+		tr("c4", "shared-card", "FK", d(10, 30), -9000, core.Landscaping),       // Q4: unpaid FK charge
+	}
+	for i := range txns {
+		txns[i].Period = txns[i].Date.Format(core.PeriodLayout)
+	}
+	q3 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 3}, d(11, 23))
+	var sw *Pair
+	for i, p := range q3.Pairs {
+		if (p.A == "SP" && p.B == "WW") || (p.A == "WW" && p.B == "SP") {
+			sw = &q3.Pairs[i]
+		}
+	}
+	if sw == nil {
+		t.Fatalf("no SP/WW pair: %+v", q3.Pairs)
+	}
+	sign := core.Money(1)
+	if sw.A == "SP" {
+		sign = -1 // amounts are "A owes B"; WW owes SP is negative when A is SP
+	}
+	if sw.Earlier["2026Q1"] != sign*40000 || sw.Earlier["2026Q2"] != -sign*16000 || len(sw.Earlier) != 2 {
+		t.Errorf("carried by quarter: %+v", sw.Earlier)
+	}
+	if sw.New != sign*5000 || sw.Closing != sw.Opening+sw.New {
+		t.Errorf("new %v, opening %v, closing %v", sw.New, sw.Opening, sw.Closing)
+	}
+	q2 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 2}, d(11, 23))
+	found := false
+	for _, p := range q2.Pairs {
+		for _, e := range p.Entries {
+			if e.Kind == KindCardShare {
+				found = true
+				if !e.ChargesFrom.Equal(d(3, 18)) || !e.ChargesTo.Equal(d(3, 18)) || !e.Date.Equal(d(4, 8)) {
+					t.Errorf("card share should keep the charge date: %+v", e)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("expected a card share in Q2")
+	}
+	// 10/30 charge: 24 days old on 11/23, so not stale while Q4 runs; stale once Q4 is over.
+	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, d(11, 23)); len(q4.Unpaid) != 1 || q4.Unpaid[0].Stale {
+		t.Errorf("running quarter ages as of today: %+v", q4.Unpaid)
+	}
+	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)); len(q4.Unpaid) != 1 || !q4.Unpaid[0].Stale {
+		t.Errorf("a finished quarter ages as of its end: %+v", q4.Unpaid)
+	}
+}

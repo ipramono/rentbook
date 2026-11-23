@@ -96,7 +96,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.opt.Config
-	out := exportJSON{Quarter: q.String(), NeedsReview: len(report.Unresolved(txns, q)), Issues: reconcile.IssueCount(cfg, txns, q),
+	out := exportJSON{Quarter: q.String(), NeedsReview: len(report.Unresolved(txns, q)), Issues: reconcile.IssueCount(cfg, txns, q, time.Now()),
 		Properties: []exportPropertyJSON{}, LateItems: []lateItemJSON{}}
 	if at, ok := closed[q.String()]; ok {
 		out.ClosedAt = at.Format(sheet.DateLayout)

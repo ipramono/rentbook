@@ -20,7 +20,7 @@ import (
 
 // unreconciledCount counts items in q that reconciliation could not explain.
 func unreconciledCount(c *common, txns []core.Transaction, q core.Quarter) int {
-	return reconcile.IssueCount(c.cfg, txns, q)
+	return reconcile.IssueCount(c.cfg, txns, q, time.Now())
 }
 
 func runClose(args []string, stdout, stderr io.Writer) error {
