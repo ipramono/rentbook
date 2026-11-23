@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/ipramono/rentbook/internal/core"
 	"github.com/ipramono/rentbook/internal/reconcile"
@@ -42,97 +41,53 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Match over all data (payments cross quarter ends), report the quarter.
-	p := reconcile.MatchPayments(c.cfg, txns)
-	inQ := func(t core.Transaction) bool { return q.Contains(t.Period) }
+	rep := reconcile.Report(c.cfg, txns, q)
+	start, end := rep.Start, rep.End
 	label := func(id string) string { a, _ := c.cfg.Account(id); return a.SourceLabel }
 	line := func(t core.Transaction) string {
 		return fmt.Sprintf("%s  %-11s %12s  %s", t.Date.Format("01/02/2006"), label(t.AccountID), t.Amount.SheetString(), short(t.DescriptionRaw, 60))
 	}
-
-	matched := 0
-	var nonDesignated []reconcile.Match
-	for _, m := range p.Matches {
-		if inQ(m.Card) {
-			matched++
-			if !m.Designated {
-				nonDesignated = append(nonDesignated, m)
-			}
-		}
-	}
-	fmt.Fprintf(stdout, "%s card payments: %d matched to a checking payment\n", q, matched)
+	nonDesignated := rep.NonDesignated
+	fmt.Fprintf(stdout, "%s card payments: %d matched to a checking payment\n", q, rep.Matched)
 	section := func(title string, ts []core.Transaction) {
-		var rows []string
+		fmt.Fprintf(stdout, "\n%s: %d\n", title, len(ts))
 		for _, t := range ts {
-			if inQ(t) {
-				rows = append(rows, "  "+line(t))
-			}
-		}
-		fmt.Fprintf(stdout, "\n%s: %d\n", title, len(rows))
-		for _, r := range rows {
-			fmt.Fprintln(stdout, r)
+			fmt.Fprintln(stdout, "  "+line(t))
 		}
 	}
 	fmt.Fprintf(stdout, "\npaid from an account not set up to pay that card: %d\n", len(nonDesignated))
 	for _, m := range nonDesignated {
 		fmt.Fprintf(stdout, "  %s\n    paid by %s on %s\n", line(m.Card), label(m.Checking.AccountID), m.Checking.Date.Format("01/02/2006"))
 	}
-	section("card payments with no matching checking payment", p.UnmatchedCard)
-	section("checking payments with no matching card payment", p.UnmatchedChecking)
-	// Who owes whom.
-	start := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC)
-	end := start.AddDate(0, 3, -1)
-	led := reconcile.DueToFrom(c.cfg, txns, end)
-	var codes []string
-	for _, p := range c.cfg.Properties {
-		codes = append(codes, p.Code)
-	}
+	section("card payments with no matching checking payment", rep.UnmatchedCard)
+	section("checking payments with no matching card payment", rep.UnmatchedChecking)
 	fmt.Fprintf(stdout, "\nwho owes whom (%s):\n", q)
-	anyPair := false
-	for i, a := range codes {
-		for _, b := range codes[i+1:] {
-			opening := led.Balance(a, b, start.AddDate(0, 0, -1))
-			closing := led.Balance(a, b, end)
-			var items []reconcile.Entry
-			for _, e := range led.Entries {
-				if !e.Date.Before(start) && ((e.OwedBy == a && e.OwedTo == b) || (e.OwedBy == b && e.OwedTo == a)) {
-					items = append(items, e)
-				}
-			}
-			if opening == 0 && closing == 0 && len(items) == 0 {
-				continue
-			}
-			anyPair = true
-			fmt.Fprintf(stdout, "  %s / %s: opening %s, closing %s\n", a, b, owes(a, b, opening), owes(a, b, closing))
-			for _, e := range items {
-				fmt.Fprintf(stdout, "    %s  %-10s %s owes %s %s  (%s)\n", e.Date.Format("01/02/2006"), e.Kind, e.OwedBy, e.OwedTo, e.Amount.SheetString(), e.Note)
-			}
+	for _, pr := range rep.Pairs {
+		fmt.Fprintf(stdout, "  %s / %s: opening %s, closing %s\n", pr.A, pr.B, reconcile.Owes(pr.A, pr.B, pr.Opening), reconcile.Owes(pr.A, pr.B, pr.Closing))
+		for _, e := range pr.Entries {
+			fmt.Fprintf(stdout, "    %s  %-10s %s owes %s %s  (%s)\n", e.Date.Format("01/02/2006"), e.Kind, e.OwedBy, e.OwedTo, e.Amount.SheetString(), e.Note)
 		}
 	}
-	if !anyPair {
+	if len(rep.Pairs) == 0 {
 		fmt.Fprintln(stdout, "  nothing owed between properties")
 	}
 	fmt.Fprintf(stdout, "\nunpaid card shares as of %s:\n", end.Format("01/02/2006"))
-	if len(led.Unpaid) == 0 {
+	if len(rep.Unpaid) == 0 {
 		fmt.Fprintln(stdout, "  none")
 	}
-	for _, u := range led.Unpaid {
+	for _, u := range rep.Unpaid {
 		stale := ""
 		if u.Stale {
 			stale = fmt.Sprintf("  <- older than %d days: payment missing?", reconcile.StaleUnpaidDays)
 		}
 		fmt.Fprintf(stdout, "  %-11s %s: %s unpaid since %s%s\n", label(u.AccountID), u.Property, u.Amount.SheetString(), u.Oldest.Format("01/02/2006"), stale)
 	}
-	var unpaired []core.Transaction
-	for _, t := range led.UnpairedTransfers {
-		if inQ(t) {
-			unpaired = append(unpaired, t)
-		}
-	}
+	unpaired := rep.UnpairedTransfers
 	section("transfers with no matching other side", unpaired)
 	if open := report.Unresolved(txns, q); len(open) > 0 {
 		fmt.Fprintf(stdout, "\nnote: %d row(s) still need review; categories may change matching\n", len(open))
 	}
+	led := reconcile.DueToFrom(c.cfg, txns, end)
 
 	// CSVs for the record.
 	if *outDir == "" {
@@ -158,15 +113,11 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	for _, m := range nonDesignated {
 		row("paid from non-designated account "+label(m.Checking.AccountID), m.Card)
 	}
-	for _, t := range p.UnmatchedCard {
-		if inQ(t) {
-			row("card payment without checking payment", t)
-		}
+	for _, t := range rep.UnmatchedCard {
+		row("card payment without checking payment", t)
 	}
-	for _, t := range p.UnmatchedChecking {
-		if inQ(t) {
-			row("checking payment without card payment", t)
-		}
+	for _, t := range rep.UnmatchedChecking {
+		row("checking payment without card payment", t)
 	}
 	for _, t := range unpaired {
 		row("transfer without other side", t)
@@ -185,17 +136,6 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "\nwrote due-to-from.csv and unreconciled.csv to %s\n", *outDir)
 	return nil
-}
-
-// owes renders a balance of "a owes b" (negative: b owes a).
-func owes(a, b string, n core.Money) string {
-	switch {
-	case n > 0:
-		return fmt.Sprintf("%s owes %s %s", a, b, n.SheetString())
-	case n < 0:
-		return fmt.Sprintf("%s owes %s %s", b, a, (-n).SheetString())
-	}
-	return "settled"
 }
 
 func short(s string, n int) string {

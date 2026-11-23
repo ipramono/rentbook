@@ -324,3 +324,83 @@ func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter) int
 	}
 	return n
 }
+
+// Pair is what one property owes another over a quarter: the balance before
+// it, the entries in it, and the balance at its end (positive: A owes B).
+type Pair struct {
+	A, B             string
+	Opening, Closing core.Money
+	Entries          []Entry
+}
+
+// QuarterReport is everything reconciliation shows for one quarter.
+type QuarterReport struct {
+	Start, End        time.Time
+	Matched           int
+	NonDesignated     []Match
+	UnmatchedCard     []core.Transaction
+	UnmatchedChecking []core.Transaction
+	Pairs             []Pair // only pairs with something to show
+	Unpaid            []Unpaid
+	UnpairedTransfers []core.Transaction
+}
+
+// Report builds the quarter's reconciliation. Payments are matched over all
+// data (they cross quarter ends); lists keep the quarter's rows.
+func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter) QuarterReport {
+	start := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 3, -1)
+	r := QuarterReport{Start: start, End: end}
+	inQ := func(t core.Transaction) bool { return q.Contains(t.Period) }
+	keep := func(ts []core.Transaction) []core.Transaction {
+		var out []core.Transaction
+		for _, t := range ts {
+			if inQ(t) {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	p := MatchPayments(cfg, txns)
+	for _, m := range p.Matches {
+		if inQ(m.Card) {
+			r.Matched++
+			if !m.Designated {
+				r.NonDesignated = append(r.NonDesignated, m)
+			}
+		}
+	}
+	r.UnmatchedCard, r.UnmatchedChecking = keep(p.UnmatchedCard), keep(p.UnmatchedChecking)
+	led := DueToFrom(cfg, txns, end)
+	r.Unpaid = led.Unpaid
+	r.UnpairedTransfers = keep(led.UnpairedTransfers)
+	var codes []string
+	for _, pr := range cfg.Properties {
+		codes = append(codes, pr.Code)
+	}
+	for i, a := range codes {
+		for _, b := range codes[i+1:] {
+			pr := Pair{A: a, B: b, Opening: led.Balance(a, b, start.AddDate(0, 0, -1)), Closing: led.Balance(a, b, end)}
+			for _, e := range led.Entries {
+				if !e.Date.Before(start) && ((e.OwedBy == a && e.OwedTo == b) || (e.OwedBy == b && e.OwedTo == a)) {
+					pr.Entries = append(pr.Entries, e)
+				}
+			}
+			if pr.Opening != 0 || pr.Closing != 0 || len(pr.Entries) > 0 {
+				r.Pairs = append(r.Pairs, pr)
+			}
+		}
+	}
+	return r
+}
+
+// Owes renders a balance of "a owes b" (negative: b owes a).
+func Owes(a, b string, n core.Money) string {
+	switch {
+	case n > 0:
+		return fmt.Sprintf("%s owes %s %s", a, b, n.SheetString())
+	case n < 0:
+		return fmt.Sprintf("%s owes %s %s", b, a, (-n).SheetString())
+	}
+	return "settled"
+}

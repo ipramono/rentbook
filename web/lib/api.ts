@@ -154,3 +154,20 @@ export type ExportData = {
   properties: ExportProperty[];
   lateItems: LateItem[];
 };
+
+export type RecRow = { key: string; date: string; account: string; amount: Money; description: string };
+export type RecEntry = { date: string; kind: "paid_for" | "card_share" | "transfer"; owedBy: string; owedTo: string; amount: Money; note: string };
+export type RecPair = { a: string; b: string; opening: string; closing: string; settled: boolean; entries: RecEntry[] };
+export type Reconcile = {
+  quarter: string;
+  end: string;
+  matched: number;
+  needsReview: number;
+  staleDays: number;
+  nonDesignated: { card: RecRow; paidBy: string; paidOn: string }[];
+  unmatchedCard: RecRow[];
+  unmatchedChecking: RecRow[];
+  pairs: RecPair[];
+  unpaid: { account: string; property: string; amount: Money; since: string; stale: boolean }[];
+  unpairedTransfers: RecRow[];
+};
