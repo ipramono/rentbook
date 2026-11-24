@@ -64,8 +64,9 @@ export default function ReviewPage() {
     [query],
   );
   React.useEffect(() => {
-    if (router.isReady && quarter) void load();
-  }, [router.isReady, quarter, load]);
+    // ?k=<key> opens that row (links from Reconcile).
+    if (router.isReady && quarter) void load(q.k as string | undefined);
+  }, [router.isReady, quarter, load, q.k]);
 
   const card = list?.cards[idx];
   const go = React.useCallback(

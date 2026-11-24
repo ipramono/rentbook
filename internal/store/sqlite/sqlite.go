@@ -316,6 +316,45 @@ func (s *Store) SetFlag(ctx context.Context, f core.Flag) error {
 	return err
 }
 
+// SetExplanation implements store.Store.
+func (s *Store) SetExplanation(ctx context.Context, e core.Explanation) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO explanations (key, note, explained_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET note = excluded.note, explained_at = excluded.explained_at`,
+		e.Key, e.Note, e.At.UTC().Format(time.RFC3339))
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		return fmt.Errorf("sqlite: unknown transaction %s", e.Key)
+	}
+	return err
+}
+
+// ClearExplanation implements store.Store.
+func (s *Store) ClearExplanation(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM explanations WHERE key = ?`, key)
+	return err
+}
+
+// Explanations implements store.Store.
+func (s *Store) Explanations(ctx context.Context) (map[string]core.Explanation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, note, explained_at FROM explanations`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]core.Explanation{}
+	for rows.Next() {
+		var e core.Explanation
+		var at string
+		if err := rows.Scan(&e.Key, &e.Note, &at); err != nil {
+			return nil, err
+		}
+		if e.At, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, fmt.Errorf("sqlite: bad explained_at %q", at)
+		}
+		out[e.Key] = e
+	}
+	return out, rows.Err()
+}
+
 // ClearFlag implements store.Store.
 func (s *Store) ClearFlag(ctx context.Context, key string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM flags WHERE key = ?`, key)
@@ -356,7 +395,7 @@ func (s *Store) DeleteBefore(ctx context.Context, t time.Time) (n int, err error
 		}
 	}()
 	day := t.Format(core.DateLayout)
-	for _, table := range []string{"decisions", "ai_suggestions", "flags"} {
+	for _, table := range []string{"decisions", "ai_suggestions", "flags", "explanations"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE key IN (SELECT key FROM transactions WHERE date < ?)`, day); err != nil {
 			return 0, err
 		}

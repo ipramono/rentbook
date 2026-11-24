@@ -155,7 +155,7 @@ export type ExportData = {
   lateItems: LateItem[];
 };
 
-export type RecRow = { key: string; date: string; account: string; amount: Money; description: string };
+export type RecRow = { key: string; quarter: string; explained?: { note: string; at: string }; date: string; account: string; amount: Money; description: string };
 export type RecEntry = { date: string; chargesFrom?: string; chargesTo?: string; kind: "paid_for" | "card_share" | "transfer"; owedBy: string; owedTo: string; amount: Money; note: string };
 export type RecPair = { a: string; b: string; opening: string; closing: string; settled: boolean; carried: string; new: string; earlier: { quarter: string; text: string }[]; entries: RecEntry[] };
 export type Reconcile = {
@@ -164,6 +164,7 @@ export type Reconcile = {
   asOf: string;
   running: boolean;
   matched: number;
+  open: number;
   needsReview: number;
   staleDays: number;
   nonDesignated: { card: RecRow; paidBy: string; paidOn: string }[];

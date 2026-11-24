@@ -46,6 +46,14 @@ const (
 )
 
 // Flag marks a transaction to discuss with partners (SPEC.md §17.4).
+// Explanation marks a reconciliation item as known and correct: the other
+// side is outside the imported accounts (SPEC.md §17.4 item 4).
+type Explanation struct {
+	Key  string
+	Note string
+	At   time.Time
+}
+
 type Flag struct {
 	Key       string
 	Question  string

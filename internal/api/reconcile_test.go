@@ -36,3 +36,83 @@ func TestReconcileView(t *testing.T) {
 		t.Error("reconcile is view only")
 	}
 }
+
+func reconOf(t *testing.T, s *Server, q string) reconcileJSON {
+	t.Helper()
+	w := do(t, s, req{path: "/api/reconcile?quarter=" + q, token: s.Token()})
+	if w.Code != 200 {
+		t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+	}
+	var rj reconcileJSON
+	_ = json.Unmarshal(w.Body.Bytes(), &rj)
+	return rj
+}
+
+// TestExplainReconcileItem: an explained item stays listed with its note but
+// no longer counts (screen and export), needs a note, can be undone, and is
+// recorded in the session summary.
+func TestExplainReconcileItem(t *testing.T) {
+	s := newTestServer(t)
+	var q string
+	var item recRowJSON
+	for _, qq := range []string{"2026Q1", "2026Q2", "2026Q3"} {
+		rj := reconOf(t, s, qq)
+		var nd []recRowJSON
+		for _, n := range rj.NonDesignated {
+			nd = append(nd, n.Card)
+		}
+		for _, l := range [][]recRowJSON{nd, rj.UnmatchedCard, rj.UnmatchedChecking, rj.UnpairedTransfers} {
+			if len(l) > 0 && item.Key == "" {
+				q, item = qq, l[0]
+			}
+		}
+	}
+	if item.Key == "" {
+		t.Fatal("fixtures should have at least one unmatched item")
+	}
+	if item.Quarter != q {
+		t.Errorf("item quarter %q, want %q", item.Quarter, q)
+	}
+	before := reconOf(t, s, q).Open
+	issuesBefore := exportOf(t, s, q).Issues
+	for name, body := range map[string]explainReq{
+		"no note": {Key: item.Key, Note: "  "},
+		"long":    {Key: item.Key, Note: strings.Repeat("x", 301)},
+		"unknown": {Key: "nope", Note: "fine"},
+	} {
+		if w := post(t, s, "POST", "/api/reconcile/explain", body); w.Code < 400 {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if w := post(t, s, "POST", "/api/reconcile/explain", explainReq{Key: item.Key, Note: "other side is in an account we don't import"}); w.Code != 200 {
+		t.Fatalf("explain: %d %s", w.Code, w.Body.String())
+	}
+	after := reconOf(t, s, q)
+	if after.Open != before-1 || exportOf(t, s, q).Issues != issuesBefore-1 {
+		t.Errorf("open %d -> %d, issues %d -> %d", before, after.Open, issuesBefore, exportOf(t, s, q).Issues)
+	}
+	still := false
+	var nd []recRowJSON
+	for _, n := range after.NonDesignated {
+		nd = append(nd, n.Card)
+	}
+	for _, l := range [][]recRowJSON{nd, after.UnmatchedCard, after.UnmatchedChecking, after.UnpairedTransfers} {
+		for _, r := range l {
+			if r.Key == item.Key && r.Explained != nil && r.Explained.Note == "other side is in an account we don't import" {
+				still = true
+			}
+		}
+	}
+	if !still {
+		t.Error("an explained item stays listed with its note")
+	}
+	if sj := summaryOf(t, s); !strings.Contains(strings.Join(sj.Events, "\n"), "marked as explained") {
+		t.Errorf("session should record it: %v", sj.Events)
+	}
+	if w := post(t, s, "DELETE", "/api/reconcile/explain/"+item.Key, nil); w.Code != 200 {
+		t.Fatalf("unexplain: %d", w.Code)
+	}
+	if got := reconOf(t, s, q).Open; got != before {
+		t.Errorf("undo: open %d, want %d", got, before)
+	}
+}

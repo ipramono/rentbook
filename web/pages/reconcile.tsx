@@ -4,45 +4,123 @@ import { useRouter } from "next/router";
 import * as React from "react";
 import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { api, type Meta, type RecRow, type Reconcile } from "@/lib/api";
+import { api, postJSON, type Meta, type RecRow, type Reconcile } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const kindLabel: Record<string, string> = { paid_for: "paid for", card_share: "card share", transfer: "transfer" };
 
-function Rows({ rows, extra }: { rows: RecRow[]; extra?: (i: number) => React.ReactNode }) {
+function Item({ r, extra, onChanged }: { r: RecRow; extra?: React.ReactNode; onChanged: () => void }) {
+  const [writing, setWriting] = React.useState(false);
+  const [note, setNote] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string>();
+  const save = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await postJSON("/reconcile/explain", { key: r.key, note });
+      setWriting(false);
+      setNote("");
+      onChanged();
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const undo = async () => {
+    setBusy(true);
+    try {
+      await api(`/reconcile/explain/${encodeURIComponent(r.key)}`, { method: "DELETE" });
+      onChanged();
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <table className="mt-2 w-full text-sm">
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={r.key} className="border-t border-border align-top">
-            <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{r.date}</td>
-            <td className="whitespace-nowrap py-1.5 pr-3 text-muted-foreground">{r.account}</td>
-            <td className="py-1.5 pr-3 font-mono text-xs">
-              {r.description}
-              {extra && <div className="font-sans text-muted-foreground">{extra(i)}</div>}
-            </td>
-            <td className={cn("whitespace-nowrap py-1.5 text-right tabular-nums", r.amount.cents > 0 && "text-ok")}>{r.amount.text}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <tr className={cn("border-t border-border align-top", r.explained && "text-muted-foreground")}>
+      <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{r.date}</td>
+      <td className="whitespace-nowrap py-1.5 pr-3 text-muted-foreground">{r.account}</td>
+      <td className="py-1.5 pr-3">
+        <div className="font-mono text-xs">{r.description}</div>
+        {extra && <div className="text-xs text-muted-foreground">{extra}</div>}
+        {r.explained && (
+          <div className="mt-0.5 text-xs">
+            <Badge tone="ok">explained</Badge> {r.explained.note} <span className="opacity-70">({r.explained.at})</span>
+          </div>
+        )}
+        {writing && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <input
+              autoFocus
+              aria-label="Why is this fine?"
+              placeholder="Why is this fine? e.g. paid from Fidelity, not imported"
+              maxLength={300}
+              className="w-96 max-w-full rounded-md border border-border bg-background px-2 py-1 text-xs"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && note.trim()) void save();
+                if (e.key === "Escape") setWriting(false);
+              }}
+            />
+            <Button size="sm" onClick={() => void save()} disabled={busy || !note.trim()}>
+              Save
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setWriting(false)}>
+              Cancel
+            </Button>
+          </div>
+        )}
+        {error && <div className="text-xs text-warn">{error}</div>}
+      </td>
+      <td className={cn("whitespace-nowrap py-1.5 pr-3 text-right tabular-nums", r.amount.cents > 0 && !r.explained && "text-ok")}>{r.amount.text}</td>
+      <td className="whitespace-nowrap py-1.5 text-right text-xs">
+        <Link href={{ pathname: "/review/", query: { q: r.quarter, f: "all", k: r.key } }} className="text-primary underline">
+          Open in Review
+        </Link>
+        {r.explained ? (
+          <button className="ml-3 text-muted-foreground underline hover:text-foreground" onClick={() => void undo()} disabled={busy}>
+            Undo
+          </button>
+        ) : (
+          !writing && (
+            <button className="ml-3 text-primary underline" onClick={() => setWriting(true)}>
+              Mark as explained
+            </button>
+          )
+        )}
+      </td>
+    </tr>
   );
 }
 
-function Check1({ title, hint, rows, extra }: { title: string; hint: string; rows: RecRow[]; extra?: (i: number) => React.ReactNode }) {
+function Check1({ title, hint, rows, extra, onChanged }: { title: string; hint: string; rows: RecRow[]; extra?: (r: RecRow) => React.ReactNode; onChanged: () => void }) {
+  const open = rows.filter((r) => !r.explained);
+  const done = rows.filter((r) => r.explained);
   return (
     <div className="border-t border-border pt-3 first:border-t-0 first:pt-0">
       <p className="flex items-center gap-2 font-medium">
-        {rows.length === 0 ? <Check className="h-4 w-4 text-ok" /> : <AlertTriangle className="h-4 w-4 text-warn" />}
+        {open.length === 0 ? <Check className="h-4 w-4 text-ok" /> : <AlertTriangle className="h-4 w-4 text-warn" />}
         {title}
-        <span className="font-normal text-muted-foreground">({rows.length})</span>
+        <span className="font-normal text-muted-foreground">
+          ({open.length}
+          {done.length > 0 ? `, ${done.length} explained` : ""})
+        </span>
       </p>
+      {open.length > 0 && <p className="text-xs text-muted-foreground">{hint}</p>}
       {rows.length > 0 && (
-        <>
-          <p className="text-xs text-muted-foreground">{hint}</p>
-          <Rows rows={rows} extra={extra} />
-        </>
+        <table className="mt-2 w-full text-sm">
+          <tbody>
+            {[...open, ...done].map((r) => (
+              <Item key={r.key} r={r} extra={extra?.(r)} onChanged={onChanged} />
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   );
@@ -58,13 +136,16 @@ export default function ReconcilePage() {
   React.useEffect(() => {
     api<Meta>("/meta").then(setMeta, (e) => setError(String(e.message)));
   }, []);
-  React.useEffect(() => {
-    if (!router.isReady || !quarter) return;
+  const load = React.useCallback(() => {
+    if (!quarter) return;
     api<Reconcile>(`/reconcile?quarter=${encodeURIComponent(quarter)}`).then(setData, (e) => setError(String(e.message)));
-  }, [router.isReady, quarter]);
+  }, [quarter]);
+  React.useEffect(() => {
+    if (router.isReady) load();
+  }, [router.isReady, load]);
 
   const d = data && data.quarter === quarter ? data : undefined;
-  const toCheck = d ? d.nonDesignated.length + d.unmatchedCard.length + d.unmatchedChecking.length + d.unpairedTransfers.length + d.unpaid.filter((u) => u.stale).length : 0;
+  const toCheck = d ? d.open : 0;
   const owing = d ? d.pairs.filter((p) => !p.settled) : [];
 
   return (
@@ -120,7 +201,7 @@ export default function ReconcilePage() {
             <Card>
               <CardTitle>Things to check</CardTitle>
               <p className={cn("mt-1 text-2xl font-semibold tabular-nums", toCheck > 0 && "text-warn")}>{toCheck}</p>
-              <p className="text-xs text-muted-foreground">this quarter only: unmatched payments, other-account payers, lone transfers, plus stale card shares</p>
+              <p className="text-xs text-muted-foreground">this quarter only, not counting items you marked as explained (plus stale card shares)</p>
             </Card>
           </div>
 
@@ -219,11 +300,15 @@ export default function ReconcilePage() {
               title="Paid from an account not set up to pay that card"
               hint="Fine if intended (a mispayment); it creates a who-owes-whom entry."
               rows={d.nonDesignated.map((n) => n.card)}
-              extra={(i) => `paid by ${d.nonDesignated[i].paidBy} on ${d.nonDesignated[i].paidOn}`}
+              extra={(r) => {
+                const n = d.nonDesignated.find((x) => x.card.key === r.key);
+                return n ? `paid by ${n.paidBy} on ${n.paidOn}` : null;
+              }}
+              onChanged={load}
             />
-            <Check1 title="Card payments with no matching checking payment" hint="Is a checking export missing, or was it paid from an account rentbook doesn't import?" rows={d.unmatchedCard} />
-            <Check1 title="Checking payments with no matching card payment" hint="Is a card export missing, or is the row not really a card payment?" rows={d.unmatchedChecking} />
-            <Check1 title="Transfers with no matching other side" hint="The other account may not be imported, or the row isn't a transfer between properties." rows={d.unpairedTransfers} />
+            <Check1 title="Card payments with no matching checking payment" hint="Is a checking export missing, or was it paid from an account rentbook doesn't import?" rows={d.unmatchedCard} onChanged={load} />
+            <Check1 title="Checking payments with no matching card payment" hint="Is a card export missing, or is the row not really a card payment?" rows={d.unmatchedChecking} onChanged={load} />
+            <Check1 title="Transfers with no matching other side" hint="The other account may not be imported, or the row isn't a transfer between properties." rows={d.unpairedTransfers} onChanged={load} />
           </Card>
         </>
       )}

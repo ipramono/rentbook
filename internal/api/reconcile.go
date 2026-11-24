@@ -1,8 +1,11 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ipramono/rentbook/internal/core"
@@ -12,12 +15,19 @@ import (
 	"github.com/ipramono/rentbook/internal/store"
 )
 
+type explainedJSON struct {
+	Note string `json:"note"`
+	At   string `json:"at"`
+}
+
 type recRowJSON struct {
-	Key         string    `json:"key"`
-	Date        string    `json:"date"`
-	Account     string    `json:"account"`
-	Amount      moneyJSON `json:"amount"`
-	Description string    `json:"description"`
+	Key         string         `json:"key"`
+	Quarter     string         `json:"quarter"` // where the row is booked (for "Open in Review")
+	Explained   *explainedJSON `json:"explained,omitempty"`
+	Date        string         `json:"date"`
+	Account     string         `json:"account"`
+	Amount      moneyJSON      `json:"amount"`
+	Description string         `json:"description"`
 }
 
 type nonDesignatedJSON struct {
@@ -68,6 +78,7 @@ type reconcileJSON struct {
 	AsOf              string              `json:"asOf"`    // card shares are aged as of this date
 	Running           bool                `json:"running"` // the quarter isn't over yet
 	Matched           int                 `json:"matched"`
+	Open              int                 `json:"open"` // things to check, not counting explained ones
 	NeedsReview       int                 `json:"needsReview"`
 	StaleDays         int                 `json:"staleDays"`
 	NonDesignated     []nonDesignatedJSON `json:"nonDesignated"`
@@ -93,8 +104,20 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := s.opt.Config
 	label := func(id string) string { a, _ := cfg.Account(id); return a.SourceLabel }
+	explained, err := s.opt.Store.Explanations(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
 	row := func(t core.Transaction) recRowJSON {
-		return recRowJSON{Key: t.Key, Date: t.Date.Format(sheet.DateLayout), Account: label(t.AccountID), Amount: money(t.Amount), Description: t.DescriptionRaw}
+		rj := recRowJSON{Key: t.Key, Date: t.Date.Format(sheet.DateLayout), Account: label(t.AccountID), Amount: money(t.Amount), Description: t.DescriptionRaw}
+		if bq, err := core.QuarterOf(t.Period); err == nil {
+			rj.Quarter = bq.String()
+		}
+		if e, ok := explained[t.Key]; ok {
+			rj.Explained = &explainedJSON{Note: e.Note, At: e.At.Format(sheet.DateLayout)}
+		}
+		return rj
 	}
 	rows := func(ts []core.Transaction) []recRowJSON {
 		out := []recRowJSON{}
@@ -111,7 +134,7 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 	}
 	out := reconcileJSON{
 		Quarter: q.String(), End: rep.End.Format(sheet.DateLayout), AsOf: asOf.Format(sheet.DateLayout), Running: running, Matched: rep.Matched, NeedsReview: len(report.Unresolved(txns, q)),
-		StaleDays: reconcile.StaleUnpaidDays, NonDesignated: []nonDesignatedJSON{}, UnmatchedCard: rows(rep.UnmatchedCard),
+		StaleDays: reconcile.StaleUnpaidDays, Open: rep.OpenCount(s.explainedKeys(r)), NonDesignated: []nonDesignatedJSON{}, UnmatchedCard: rows(rep.UnmatchedCard),
 		UnmatchedChecking: rows(rep.UnmatchedChecking), Pairs: []pairJSON{}, Unpaid: []unpaidJSON{}, UnpairedTransfers: rows(rep.UnpairedTransfers),
 	}
 	for _, m := range rep.NonDesignated {
@@ -141,4 +164,61 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		out.Unpaid = append(out.Unpaid, unpaidJSON{Account: label(u.AccountID), Property: u.Property, Amount: money(u.Amount), Since: u.Oldest.Format(sheet.DateLayout), Stale: u.Stale})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+type explainReq struct {
+	Key  string `json:"key"`
+	Note string `json:"note"`
+}
+
+// maxExplainNote keeps explanations short; they're shown in lists.
+const maxExplainNote = 300
+
+// handleExplain marks a reconcile item as explained: correct, with the other
+// side outside the imported accounts (owner decision 2026-11-23). It is kept
+// and shown, never hidden, and can be undone.
+func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
+	var req explainReq
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	note := strings.TrimSpace(req.Note)
+	switch {
+	case note == "":
+		writeErr(w, http.StatusBadRequest, errors.New("write a short note: why is this fine?"))
+		return
+	case len(note) > maxExplainNote:
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("keep the note under %d characters", maxExplainNote))
+		return
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	t, _, err := s.find(r, req.Key)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	if err := s.opt.Store.SetExplanation(r.Context(), core.Explanation{Key: t.Key, Note: note, At: time.Now()}); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.logEvent(fmt.Sprintf("marked as explained: %s %s %s (%s)", t.Date.Format(sheet.DateLayout), t.Amount.SheetString(), strings.Join(strings.Fields(t.DescriptionRaw), " "), note))
+	writeJSON(w, http.StatusOK, map[string]bool{"explained": true})
+}
+
+func (s *Server) handleUnexplain(w http.ResponseWriter, r *http.Request) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	t, _, err := s.find(r, r.PathValue("key"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	if err := s.opt.Store.ClearExplanation(r.Context(), t.Key); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.logEvent(fmt.Sprintf("explanation removed: %s %s %s", t.Date.Format(sheet.DateLayout), t.Amount.SheetString(), strings.Join(strings.Fields(t.DescriptionRaw), " ")))
+	writeJSON(w, http.StatusOK, map[string]bool{"explained": false})
 }

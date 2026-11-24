@@ -20,12 +20,13 @@ type Store struct {
 	suggestions map[string]core.Suggestion
 	closed      map[string]time.Time
 	reopened    map[string]time.Time
+	explained   map[string]core.Explanation
 	flags       map[string]core.Flag
 }
 
 // New returns an empty store.
 func New() *Store {
-	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}, reopened: map[string]time.Time{}, flags: map[string]core.Flag{}}
+	return &Store{txns: map[string]core.Transaction{}, decisions: map[string]core.Decision{}, suggestions: map[string]core.Suggestion{}, closed: map[string]time.Time{}, reopened: map[string]time.Time{}, explained: map[string]core.Explanation{}, flags: map[string]core.Flag{}}
 }
 
 // Import implements store.Store.
@@ -143,6 +144,36 @@ func (s *Store) SetFlag(_ context.Context, f core.Flag) error {
 	return nil
 }
 
+// SetExplanation implements store.Store.
+func (s *Store) SetExplanation(_ context.Context, e core.Explanation) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.txns[e.Key]; !ok {
+		return fmt.Errorf("memstore: unknown transaction %s", e.Key)
+	}
+	s.explained[e.Key] = e
+	return nil
+}
+
+// ClearExplanation implements store.Store.
+func (s *Store) ClearExplanation(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.explained, key)
+	return nil
+}
+
+// Explanations implements store.Store.
+func (s *Store) Explanations(_ context.Context) (map[string]core.Explanation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]core.Explanation, len(s.explained))
+	for k, v := range s.explained {
+		out[k] = v
+	}
+	return out, nil
+}
+
 // ClearFlag implements store.Store.
 func (s *Store) ClearFlag(_ context.Context, key string) error {
 	s.mu.Lock()
@@ -173,6 +204,7 @@ func (s *Store) DeleteBefore(_ context.Context, t time.Time) (int, error) {
 			delete(s.decisions, k)
 			delete(s.suggestions, k)
 			delete(s.flags, k)
+			delete(s.explained, k)
 			n++
 		}
 	}

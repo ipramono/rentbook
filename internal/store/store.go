@@ -50,6 +50,12 @@ type Store interface {
 	SaveSuggestion(ctx context.Context, s core.Suggestion) error
 	// Suggestions returns every saved AI suggestion, by key.
 	Suggestions(ctx context.Context) (map[string]core.Suggestion, error)
+	// SetExplanation marks a reconcile item (a transaction) as explained.
+	SetExplanation(ctx context.Context, e core.Explanation) error
+	// ClearExplanation removes it (no error if there is none).
+	ClearExplanation(ctx context.Context, key string) error
+	// Explanations returns every explanation, by key.
+	Explanations(ctx context.Context) (map[string]core.Explanation, error)
 	// SetFlag stores or replaces a "discuss on call" flag.
 	SetFlag(ctx context.Context, f core.Flag) error
 	// ClearFlag removes a flag (no error if there is none).

@@ -43,10 +43,18 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	rep := reconcile.Report(c.cfg, txns, q, time.Now())
+	explained, err := c.st.Explanations(ctx)
+	if err != nil {
+		return err
+	}
 	start, end := rep.Start, rep.End
 	label := func(id string) string { a, _ := c.cfg.Account(id); return a.SourceLabel }
 	line := func(t core.Transaction) string {
-		return fmt.Sprintf("%s  %-11s %12s  %s", t.Date.Format("01/02/2006"), label(t.AccountID), t.Amount.SheetString(), short(t.DescriptionRaw, 60))
+		s := fmt.Sprintf("%s  %-11s %12s  %s", t.Date.Format("01/02/2006"), label(t.AccountID), t.Amount.SheetString(), short(t.DescriptionRaw, 60))
+		if e, ok := explained[t.Key]; ok {
+			s += "  [explained: " + short(e.Note, 50) + "]"
+		}
+		return s
 	}
 	nonDesignated := rep.NonDesignated
 	fmt.Fprintf(stdout, "%s card payments: %d matched to a checking payment\n", q, rep.Matched)

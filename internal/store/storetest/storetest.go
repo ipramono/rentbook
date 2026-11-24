@@ -226,6 +226,35 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("explanations", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a, b}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetExplanation(ctx, core.Explanation{Key: "nope", Note: "x", At: time.Unix(1, 0).UTC()}); err == nil {
+			t.Error("unknown transaction should fail")
+		}
+		_ = s.SetExplanation(ctx, core.Explanation{Key: a.Key, Note: "first", At: time.Unix(1, 0).UTC()})
+		_ = s.SetExplanation(ctx, core.Explanation{Key: a.Key, Note: "outside account", At: time.Unix(2, 0).UTC()})
+		got, err := s.Explanations(ctx)
+		if err != nil || len(got) != 1 || got[a.Key].Note != "outside account" || !got[a.Key].At.Equal(time.Unix(2, 0).UTC()) {
+			t.Errorf("explanations = %v, %v", got, err)
+		}
+		if err := s.ClearExplanation(ctx, a.Key); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Explanations(ctx); len(got) != 0 {
+			t.Errorf("after clear: %v", got)
+		}
+		_ = s.SetExplanation(ctx, core.Explanation{Key: a.Key, Note: "x", At: time.Unix(3, 0).UTC()})
+		if _, err := s.DeleteBefore(ctx, a.Date.AddDate(0, 0, 1)); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Explanations(ctx); len(got) != 0 {
+			t.Errorf("trim should remove explanations of removed rows: %v", got)
+		}
+	})
+
 	t.Run("reopen quarter", func(t *testing.T) {
 		s := newStore(t)
 		q := core.Quarter{Year: 2026, Q: 1}

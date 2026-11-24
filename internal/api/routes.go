@@ -29,6 +29,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/context", s.handleContext)
 	mux.HandleFunc("GET /api/export", s.handleExport)
 	mux.HandleFunc("GET /api/reconcile", s.handleReconcile)
+	mux.HandleFunc("POST /api/reconcile/explain", s.handleExplain)
+	mux.HandleFunc("DELETE /api/reconcile/explain/{key}", s.handleUnexplain)
 	mux.HandleFunc("GET /api/summary", s.handleSummary)
 	mux.HandleFunc("POST /api/quarters/{quarter}/close", s.handleClose)
 	mux.HandleFunc("POST /api/quarters/{quarter}/reopen", s.handleReopen)

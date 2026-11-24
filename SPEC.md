@@ -675,7 +675,7 @@ CI to pass, with no direct pushes.
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
 | Session summary (2026-11-23) | On screen + "Copy as text": decisions, rules added, open flags, totals changed; since server start, in memory only. |
-| Reconcile screen (2026-11-23) | View only; no manual "mark settled". |
+| Reconcile screen (2026-11-23) | View only, plus per item "Open in Review" and "Mark as explained" (note, undoable, still shown). No manual "record settlement": debts are settled with real transfers between checking accounts. |
 | Export & close (2026-11-23) | Copy the row block only per property tab (paste at B5), no totals block. Closing locks the quarter's rows (no edits; rules don't change them); "Reopen quarter" unlocks and is recorded. |
 | Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
 | Ask Claude at no per-use cost (2026-11-22) | Default is "Copy for Claude": paste the redacted text into the Claude app (subscription); paste the answer back to apply it. The API Send stays optional. |
@@ -818,8 +818,16 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    notices. Every output is checked once more as a whole and refused on any remaining hit,
    reporting file:line only. Redaction also masks Chase bill-pay payees that are people
    (`ONLINE PAYMENT … TO <PERSON>`) and the whole `IND ID:` field up to `IND NAME:`.
-4. **Reconcile** (**view only**, owner decision 2026-11-23; settling stays automatic when the
-   repaying transfer is imported and categorized): matched and unmatched card payments,
+4. **Reconcile** (view only, plus two item actions; owner decisions 2026-11-23; settling
+   stays automatic when the repaying transfer is imported and categorized; there is no manual
+   "record settlement"). Each check item has **Open in Review** (opens that row as a card:
+   `/review/?q=&f=all&k=<key>`) and **Mark as explained** with a required short note (≤ 300
+   characters) for items that are correct but whose other side is outside the imported
+   accounts. Explained items stay listed (greyed, with the note and date, **Undo**), don't
+   count as things to check (screen, export screen, `rentbook close` warning), are shown in
+   `rentbook reconcile`, and are recorded in the session summary. Stored in `explanations`
+   (key, note, explained_at); trimming rows removes them. Stale card shares can't be explained:
+   a payment resolves them. matched and unmatched card payments,
    non-designated payers, who owes whom per property pair (opening, entries, closing), unpaid
    card shares (stale flagged), unpaired transfers. Same data as `rentbook reconcile`, from one
    shared `reconcile.Report`. Each section says whether it is a **running balance** (who owes
@@ -865,7 +873,7 @@ Laptop/desktop layouts only.
 
 `GET /status?quarter=` · `POST /import` (multipart) · `GET /review?quarter=&all=` ·
 `POST /decisions` · `POST /decisions/bulk` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
-`GET /export?quarter=` (per property: row count, TSV row block, totals; late items) ·
+`POST /reconcile/explain` · `DELETE /reconcile/explain/{key}` · `GET /export?quarter=` (per property: row count, TSV row block, totals; late items) ·
 `POST /quarters/{q}/close` · `POST /quarters/{q}/reopen` · `GET /annual?year=` ·
 `POST /ai/preview` · `POST /ai/send` · `POST /ai/ask/preview` · `POST /ai/ask` ·
 `POST /flags` · `DELETE /flags/{key}` ·

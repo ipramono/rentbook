@@ -96,7 +96,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.opt.Config
-	out := exportJSON{Quarter: q.String(), NeedsReview: len(report.Unresolved(txns, q)), Issues: reconcile.IssueCount(cfg, txns, q, time.Now()),
+	out := exportJSON{Quarter: q.String(), NeedsReview: len(report.Unresolved(txns, q)), Issues: reconcile.IssueCount(cfg, txns, q, time.Now(), s.explainedKeys(r)),
 		Properties: []exportPropertyJSON{}, LateItems: []lateItemJSON{}}
 	if at, ok := closed[q.String()]; ok {
 		out.ClosedAt = at.Format(sheet.DateLayout)
@@ -208,4 +208,18 @@ func (s *Server) lockedErr(r *http.Request, t core.Transaction, newPeriod string
 		}
 	}
 	return nil
+}
+
+// explainedKeys returns the transaction keys of reconcile items the owner
+// marked as explained.
+func (s *Server) explainedKeys(r *http.Request) map[string]bool {
+	ex, err := s.opt.Store.Explanations(r.Context())
+	out := map[string]bool{}
+	if err != nil {
+		return out
+	}
+	for k := range ex {
+		out[k] = true
+	}
+	return out
 }

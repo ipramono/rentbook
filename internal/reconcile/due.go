@@ -306,12 +306,30 @@ func compact[T any](s []T, keep func(T) bool) []T {
 	return out
 }
 
-// IssueCount counts what reconciliation flags for quarter q: payments from a
-// non-designated account, unmatched payments, unpaired transfers, and stale
-// unpaid card shares.
-func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time) int {
-	r := Report(cfg, txns, q, now)
-	n := len(r.NonDesignated) + len(r.UnmatchedCard) + len(r.UnmatchedChecking) + len(r.UnpairedTransfers)
+// IssueCount counts what reconciliation flags for quarter q and the owner
+// hasn't marked as explained: payments from a non-designated account,
+// unmatched payments, unpaired transfers, and stale unpaid card shares.
+func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time, explained map[string]bool) int {
+	return Report(cfg, txns, q, now).OpenCount(explained)
+}
+
+// OpenCount counts the report's items not marked as explained (by
+// transaction key). Stale card shares can't be explained: a payment
+// resolves them.
+func (r QuarterReport) OpenCount(explained map[string]bool) int {
+	n := 0
+	for _, m := range r.NonDesignated {
+		if !explained[m.Card.Key] {
+			n++
+		}
+	}
+	for _, ts := range [][]core.Transaction{r.UnmatchedCard, r.UnmatchedChecking, r.UnpairedTransfers} {
+		for _, t := range ts {
+			if !explained[t.Key] {
+				n++
+			}
+		}
+	}
 	for _, u := range r.Unpaid {
 		if u.Stale {
 			n++
