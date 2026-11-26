@@ -160,7 +160,7 @@ export default function ReviewPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [accept, go, idx, meta, draft, card, proposals.length, view]);
 
-  const setFilter = (f: string) => router.push({ query: { ...(quarter ? { q: quarter } : {}), f } });
+  const setFilter = (f: string) => router.push({ query: { ...(quarter ? { q: quarter } : {}), f, ...(q.property ? { property: q.property } : {}) } });
   const accountLabel = (id: string) => meta?.accounts.find((a) => a.id === id)?.label ?? id;
 
   const saveFlag = async () => {
@@ -195,7 +195,7 @@ export default function ReviewPage() {
             aria-label="Quarter"
             className="rounded-md border border-border bg-background px-2 py-1 text-sm"
             value={quarter}
-            onChange={(e) => router.push({ query: { q: e.target.value, f: filter } })}
+            onChange={(e) => router.push({ query: { q: e.target.value, f: filter, ...(q.property ? { property: q.property } : {}) } })}
           >
             {meta.quarters.map((x) => (
               <option key={x}>{x}</option>
@@ -215,6 +215,25 @@ export default function ReviewPage() {
             ))}
           </div>
         )}
+        {meta && (
+          <select
+            aria-label="Property"
+            className="rounded-md border border-border bg-background px-2 py-1 text-sm"
+            value={(q.property as string | undefined) ?? ""}
+            onChange={(e) => {
+              const next: Record<string, string | string[] | undefined> = { ...q, property: e.target.value };
+              if (!e.target.value) delete next.property;
+              void router.push({ query: next });
+            }}
+          >
+            <option value="">All properties</option>
+            {meta.properties.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <div className="flex rounded-md border border-border text-sm" role="group" aria-label="View">
           {(["cards", "table"] as const).map((v) => (
             <button key={v} onClick={() => setView(v)} className={cn("px-3 py-1 first:rounded-l-md last:rounded-r-md hover:bg-muted", view === v && "bg-muted font-medium")}>
@@ -227,7 +246,7 @@ export default function ReviewPage() {
         </span>
         {(q.property || q.reason) && (
           <Link href={{ query: { q: quarter, f: filter } }} className="text-sm text-primary underline">
-            clear filter: {[q.property, q.reason && reasonLabel[q.reason as string]].filter(Boolean).join(", ")}
+            clear filter: {[q.property && (meta?.properties.find((p) => p.code === q.property)?.name ?? q.property), q.reason && reasonLabel[q.reason as string]].filter(Boolean).join(", ")}
           </Link>
         )}
       </div>
@@ -393,7 +412,7 @@ export default function ReviewPage() {
                     onClick={() => setDraft({ ...draft, property: p.code })}
                     title={`${p.name} (${i + 1})`}
                   >
-                    {p.code}
+                    {p.name}
                   </Button>
                 ))}
                 <span className="text-xs text-muted-foreground">

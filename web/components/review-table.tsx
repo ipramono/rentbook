@@ -40,10 +40,11 @@ export function ReviewTable({
   const [bulkBusy, setBulkBusy] = React.useState(false);
 
   const rows = React.useMemo(() => {
+    const nameOf = (code: string) => properties.find((p) => p.code === code)?.name ?? code;
     const s = search.trim().toLowerCase();
     const list = cards
       .map((c, i) => ({ c, i }))
-      .filter(({ c }) => !s || [c.description, c.category, c.property, c.account, c.amount.text, c.note ?? ""].some((x) => x.toLowerCase().includes(s)));
+      .filter(({ c }) => !s || [c.description, c.category, c.property, nameOf(c.property), c.account, c.amount.text, c.note ?? ""].some((x) => x.toLowerCase().includes(s)));
     const val = (c: ReviewCard): string | number => {
       switch (sort.key) {
         case "date":
@@ -53,7 +54,7 @@ export function ReviewTable({
         case "category":
           return c.category;
         case "property":
-          return c.property;
+          return nameOf(c.property);
         default:
           return c.account;
       }
@@ -64,7 +65,7 @@ export function ReviewTable({
       return sort.desc ? -r : r;
     });
     return list;
-  }, [cards, search, sort]);
+  }, [cards, search, sort, properties]);
 
   const save = async (c: ReviewCard, change: { category?: string; property?: string }) => {
     const category = change.category ?? c.category;
@@ -156,7 +157,7 @@ export function ReviewTable({
             <option value="">property…</option>
             {properties.map((p) => (
               <option key={p.code} value={p.code}>
-                {p.code}
+                {p.name}
               </option>
             ))}
           </select>
@@ -181,7 +182,7 @@ export function ReviewTable({
               <th className="px-2 py-2 font-medium">Description</th>
               {head("amount", "Amount", "w-28 text-right")}
               {head("category", "Category", "w-52")}
-              {head("property", "Property", "w-24")}
+              {head("property", "Property", "w-32")}
               <th className="w-40 px-2 py-2 font-medium">Status</th>
             </tr>
           </thead>
@@ -214,7 +215,7 @@ export function ReviewTable({
                     {!c.property && <option value="">(pick)</option>}
                     {properties.map((p) => (
                       <option key={p.code} value={p.code}>
-                        {p.code}
+                        {p.name}
                       </option>
                     ))}
                   </select>
