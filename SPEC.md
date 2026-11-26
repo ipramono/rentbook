@@ -780,7 +780,9 @@ web/                   Next.js + TypeScript, static export (output: "export"),
 3. **Review:** **one card at a time**, the default filter is "needs review", and a toggle shows
    every row in the quarter. A **Cards / Table** switch (owner request 2026-11-23) shows the
    same filter as one sortable, searchable table; category and property save on change, a
-   description opens that row as a card. The browser remembers the last Cards / Table choice
+   description opens that row as a card. The table also has an editable **Month** column (the
+   booking period; owner request 2026-11-25): six months before the posting month to two after,
+   highlighted when it differs from the posting month; the bank date never changes. The browser remembers the last Cards / Table choice
    (owner request 2026-11-25); a link's `?v=` still wins, and opening one row from the table
    doesn't change it. A top-nav **Transactions** link opens Review on every row of the quarter
    being viewed ("All transactions"), which always opens as a table. A **property** dropdown (all properties or one) filters any Review list and is kept when

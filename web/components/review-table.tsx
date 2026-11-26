@@ -7,6 +7,20 @@ import { reasonLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 const postingMonth = (date: string) => `${date.slice(6, 10)}-${date.slice(0, 2)}`;
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthLabel = (ym: string) => `${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+// The months a row can be booked in: six before the posting month to two after.
+function monthChoices(posted: string, current: string): string[] {
+  const y = Number(posted.slice(0, 4));
+  const m = Number(posted.slice(5, 7));
+  const out: string[] = [];
+  for (let d = -6; d <= 2; d++) {
+    const t = new Date(Date.UTC(y, m - 1 + d, 1));
+    out.push(`${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  if (current && !out.includes(current)) out.push(current);
+  return out.sort();
+}
 type SortKey = "date" | "amount" | "category" | "property" | "account";
 
 // The whole quarter as one table. Category and property save on change (as a
@@ -67,9 +81,10 @@ export function ReviewTable({
     return list;
   }, [cards, search, sort, properties]);
 
-  const save = async (c: ReviewCard, change: { category?: string; property?: string }) => {
+  const save = async (c: ReviewCard, change: { category?: string; property?: string; period?: string }) => {
     const category = change.category ?? c.category;
     const property = change.property ?? c.property;
+    const period = change.period ?? c.period;
     if (!category) return;
     setSaving(c.key);
     setError(undefined);
@@ -78,7 +93,7 @@ export function ReviewTable({
         key: c.key,
         category,
         property,
-        period: c.period === postingMonth(c.date) ? "" : c.period,
+        period: period === postingMonth(c.date) ? "" : period,
         note: c.note ?? "",
       });
       onSaved(c, res.card);
@@ -183,6 +198,9 @@ export function ReviewTable({
               {head("amount", "Amount", "w-28 text-right")}
               {head("category", "Category", "w-52")}
               {head("property", "Property", "w-32")}
+              <th className="w-28 px-2 py-2 font-medium" title="The month this row is booked in (· marks the month it posted). Change it to move an expense to another month or quarter; the bank date stays.">
+                Month
+              </th>
               <th className="w-40 px-2 py-2 font-medium">Status</th>
             </tr>
           </thead>
@@ -216,6 +234,23 @@ export function ReviewTable({
                     {properties.map((p) => (
                       <option key={p.code} value={p.code}>
                         {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-2 py-1">
+                  <select
+                    aria-label="Month"
+                    className={cn(select, c.period !== postingMonth(c.date) && "border-primary font-medium text-primary")}
+                    value={c.period}
+                    disabled={readOnly || saving === c.key || !c.category}
+                    title={c.period !== postingMonth(c.date) ? `Posted ${monthLabel(postingMonth(c.date))}, booked ${monthLabel(c.period)}` : "Booked in the month it posted"}
+                    onChange={(e) => void save(c, { period: e.target.value })}
+                  >
+                    {monthChoices(postingMonth(c.date), c.period).map((ym) => (
+                      <option key={ym} value={ym}>
+                        {monthLabel(ym)}
+                        {ym === postingMonth(c.date) ? " ·" : ""}
                       </option>
                     ))}
                   </select>
