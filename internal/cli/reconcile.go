@@ -95,6 +95,9 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	if len(rep.Unpaid) == 0 {
 		fmt.Fprintln(stdout, "  none")
 	}
+	if rep.PaidSince > 0 {
+		fmt.Fprintf(stdout, "  (%d unpaid at quarter end, paid since)\n", rep.PaidSince)
+	}
 	for _, u := range rep.Unpaid {
 		stale := ""
 		if u.Stale {
@@ -143,7 +146,7 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	for _, t := range unpaired {
 		row("transfer without other side", t)
 	}
-	for _, u := range led.Unpaid {
+	for _, u := range rep.Unpaid {
 		if u.Stale {
 			_ = uw.Write([]string{"stale unpaid card share " + u.Property, u.Oldest.Format(sheet.DateLayout), label(u.AccountID), u.Amount.SheetString(), ""})
 		}

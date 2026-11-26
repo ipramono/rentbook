@@ -865,7 +865,10 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    can be a quarter earlier than its payment. A transfer entry also has **Not a debt** (note
    required, **Undo**; §6.2): struck through, it no longer counts toward the balance, and
    `rentbook reconcile` marks it and leaves it out of `due-to-from.csv`. While a quarter is still running, unpaid
-   card shares are aged as of **today** (not the quarter's end).
+   card shares are aged as of **today** (not the quarter's end). For a finished quarter, unpaid
+   card shares lists only those still unpaid today; the ones paid since are a count ("N card
+   shares were unpaid at quarter end and have been paid since"; owner decision 2026-11-26), so
+   a paid stale share no longer counts as a thing to check.
 5. **Export & close:** per property, **"Copy <code> rows"** puts the **row block only** on the
    clipboard (owner decision 2026-11-23): tab-separated, columns B..H in the sheet's formats, no
    header, no totals, to paste at cell **B5** of the `<code>Q<n>` tab. Copying is off while any

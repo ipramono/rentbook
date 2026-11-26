@@ -378,6 +378,10 @@ type QuarterReport struct {
 	UnmatchedChecking []core.Transaction
 	Pairs             []Pair // only pairs with something to show
 	Unpaid            []Unpaid
+	// PaidSince counts card shares unpaid at the end of a finished quarter
+	// that have been paid since; they're left out of Unpaid (owner decision
+	// 2026-11-26: a past quarter shows only what is still unpaid today).
+	PaidSince         int
 	UnpairedTransfers []core.Transaction
 }
 
@@ -423,6 +427,24 @@ func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now tim
 	}
 	for i := range r.Unpaid {
 		r.Unpaid[i].Stale = ref.Sub(r.Unpaid[i].Oldest) > StaleUnpaidDays*24*time.Hour
+	}
+	if ref.Equal(end) && len(r.Unpaid) > 0 {
+		// A finished quarter: keep a share only if a charge from on or
+		// before its end is still unpaid today (payments go oldest first).
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+		still := map[[2]string]bool{}
+		for _, u := range DueToFrom(cfg, txns, today).Unpaid {
+			if !u.Oldest.After(end) {
+				still[[2]string{u.AccountID, u.Property}] = true
+			}
+		}
+		r.Unpaid = compact(r.Unpaid, func(u Unpaid) bool {
+			if still[[2]string{u.AccountID, u.Property}] {
+				return true
+			}
+			r.PaidSince++
+			return false
+		})
 	}
 	r.UnpairedTransfers = keep(led.UnpairedTransfers)
 	var codes []string

@@ -181,6 +181,15 @@ func TestReportCarriedNewAndAging(t *testing.T) {
 	if !found {
 		t.Error("expected a card share in Q2")
 	}
+	// The 3/18 charge was unpaid at Q1's end but paid 4/8: a finished Q1
+	// leaves it out and counts it as paid since.
+	if q1 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 1}, d(11, 23), nil); len(q1.Unpaid) != 0 || q1.PaidSince != 1 {
+		t.Errorf("Q1 unpaid = %+v, paid since %d; want none shown, 1 paid since", q1.Unpaid, q1.PaidSince)
+	}
+	// Viewed on 3/31, before the payment, Q1 is still running and shows it.
+	if q1 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 1}, d(3, 31), nil); len(q1.Unpaid) != 1 || q1.PaidSince != 0 {
+		t.Errorf("Q1 as of 3/31 = %+v", q1.Unpaid)
+	}
 	// 10/30 charge: 24 days old on 11/23, so not stale while Q4 runs; stale once Q4 is over.
 	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, d(11, 23), nil); len(q4.Unpaid) != 1 || q4.Unpaid[0].Stale {
 		t.Errorf("running quarter ages as of today: %+v", q4.Unpaid)

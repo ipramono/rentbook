@@ -168,6 +168,7 @@ export type Reconcile = {
   running: boolean;
   matched: number;
   reversed: number;
+  paidSince: number;
   open: number;
   needsReview: number;
   staleDays: number;

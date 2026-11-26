@@ -92,6 +92,7 @@ type reconcileJSON struct {
 	UnmatchedChecking []recRowJSON        `json:"unmatchedChecking"`
 	Pairs             []pairJSON          `json:"pairs"`
 	Unpaid            []unpaidJSON        `json:"unpaid"`
+	PaidSince         int                 `json:"paidSince"` // finished quarter: shares unpaid at its end, paid since
 	UnpairedTransfers []recRowJSON        `json:"unpairedTransfers"`
 }
 
@@ -143,7 +144,7 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		asOf, running = today, true
 	}
 	out := reconcileJSON{
-		Quarter: q.String(), End: rep.End.Format(sheet.DateLayout), AsOf: asOf.Format(sheet.DateLayout), Running: running, Matched: rep.Matched, Reversed: rep.Reversed, NeedsReview: len(report.Unresolved(txns, q)),
+		Quarter: q.String(), End: rep.End.Format(sheet.DateLayout), AsOf: asOf.Format(sheet.DateLayout), Running: running, Matched: rep.Matched, Reversed: rep.Reversed, PaidSince: rep.PaidSince, NeedsReview: len(report.Unresolved(txns, q)),
 		StaleDays: reconcile.StaleUnpaidDays, Open: rep.OpenCount(explainedSet), NonDesignated: []nonDesignatedJSON{}, UnmatchedCard: rows(rep.UnmatchedCard),
 		UnmatchedChecking: rows(rep.UnmatchedChecking), Pairs: []pairJSON{}, Unpaid: []unpaidJSON{}, UnpairedTransfers: rows(rep.UnpairedTransfers),
 	}

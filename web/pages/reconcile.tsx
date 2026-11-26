@@ -353,14 +353,26 @@ export default function ReconcilePage() {
 
           <h2 className="text-lg font-semibold">Unpaid card shares</h2>
           <p className="mb-2 text-sm text-muted-foreground">
-            Also a <span className="font-medium text-foreground">running</span> list: any card charge still unpaid {d.running ? "today" : `at ${d.end}`}, however old.
+            {d.running ? (
+              <>
+                Also a <span className="font-medium text-foreground">running</span> list: any card charge still unpaid today, however old.
+              </>
+            ) : (
+              <>Card charges unpaid at {d.end} that are still unpaid today, however old.</>
+            )}
           </p>
           <Card className="mb-8">
             {d.unpaid.length === 0 ? (
               <p className="flex items-center gap-2 text-sm">
                 <Check className="h-4 w-4 text-ok" /> Every card charge is paid.
               </p>
-            ) : (
+            ) : null}
+            {d.paidSince > 0 && (
+              <p className={cn("text-sm text-muted-foreground", d.unpaid.length > 0 && "mb-2")}>
+                {d.paidSince} card share{d.paidSince === 1 ? " was" : "s were"} unpaid at quarter end and {d.paidSince === 1 ? "has" : "have"} been paid since.
+              </p>
+            )}
+            {d.unpaid.length === 0 ? null : (
               <table className="w-full text-sm">
                 <tbody>
                   {d.unpaid.map((u, i) => (
