@@ -782,8 +782,8 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    same filter as one sortable, searchable table; category and property save on change, a
    description opens that row as a card. The browser remembers the last Cards / Table choice
    (owner request 2026-11-25); a link's `?v=` still wins, and opening one row from the table
-   doesn't change it. A top-nav **All rows** link opens Review on every row of the quarter being
-   viewed. **Bulk edit** (owner decision 2026-11-23): tick rows
+   doesn't change it. A top-nav **Transactions** link opens Review on every row of the quarter
+   being viewed ("All transactions"), which always opens as a table. **Bulk edit** (owner decision 2026-11-23): tick rows
    (or all shown) and set **category + property** for all of them in one request
    (`POST /decisions/bulk`, all or nothing); each row keeps its own month and note, flags
    resolve as for a single decision, and a row in a closed quarter refuses the request. Each card shows the account, date, amount, description,

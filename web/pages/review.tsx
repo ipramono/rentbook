@@ -39,9 +39,10 @@ export default function ReviewPage() {
   const filter = (q.f as string | undefined) ?? "needs";
   // The Cards/Table choice is remembered in this browser; ?v= in a link wins.
   const savedView = React.useSyncExternalStore(subscribeView, readView, () => "cards" as const);
-  const view = q.v === "table" || q.v === "cards" ? q.v : savedView;
+  // All transactions opens as a table; the other filters use the saved choice.
+  const view = q.v === "table" || q.v === "cards" ? q.v : filter === "all" ? "table" : savedView;
   const setView = (v: "cards" | "table", remember = true) => {
-    if (remember) saveView(v);
+    if (remember && filter !== "all") saveView(v);
     void router.push({ query: { ...q, v } });
   };
   const params = new URLSearchParams();
@@ -206,7 +207,7 @@ export default function ReviewPage() {
             {[
               ["needs", `Needs review (${list.needs})`],
               ["flagged", `Flagged (${list.flagged})`],
-              ["all", `All rows (${list.all})`],
+              ["all", `All transactions (${list.all})`],
             ].map(([f, label]) => (
               <button key={f} onClick={() => setFilter(f)} className={cn("rounded-md px-3 py-1 hover:bg-muted", filter === f && "bg-muted font-medium")}>
                 {label}
@@ -240,7 +241,7 @@ export default function ReviewPage() {
             {filter !== "all" && list.all > 0 && (
               <>
                 <button onClick={() => setFilter("all")} className="text-primary underline">
-                  See all {list.all} rows
+                  See all {list.all} transactions
                 </button>
                 {" · "}
               </>

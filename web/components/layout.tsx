@@ -8,7 +8,7 @@ const nav = [
   { href: "/year/", label: "Year", ready: true },
   { href: "/import/", label: "Import", ready: true },
   { href: "/review/", label: "Review", ready: true },
-  { href: "/review/?f=all", label: "All rows", ready: true },
+  { href: "/review/?f=all", label: "Transactions", ready: true },
   { href: "/reconcile/", label: "Reconcile", ready: true },
   { href: "/export/", label: "Export & close", ready: true },
   { href: "/summary/", label: "Session", ready: true },
