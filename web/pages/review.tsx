@@ -37,8 +37,13 @@ export default function ReviewPage() {
 
   const quarter = (q.q as string | undefined) ?? meta?.latest;
   const filter = (q.f as string | undefined) ?? "needs";
-  const view = q.v === "table" ? "table" : "cards";
-  const setView = (v: "cards" | "table") => router.push({ query: { ...q, v } });
+  // The Cards/Table choice is remembered in this browser; ?v= in a link wins.
+  const savedView = React.useSyncExternalStore(subscribeView, readView, () => "cards" as const);
+  const view = q.v === "table" || q.v === "cards" ? q.v : savedView;
+  const setView = (v: "cards" | "table", remember = true) => {
+    if (remember) saveView(v);
+    void router.push({ query: { ...q, v } });
+  };
   const params = new URLSearchParams();
   if (quarter) params.set("quarter", quarter);
   params.set("filter", filter);
@@ -154,7 +159,7 @@ export default function ReviewPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [accept, go, idx, meta, draft, card, proposals.length, view]);
 
-  const setFilter = (f: string) => router.push({ query: { ...(quarter ? { q: quarter } : {}), f, ...(view === "table" ? { v: "table" } : {}) } });
+  const setFilter = (f: string) => router.push({ query: { ...(quarter ? { q: quarter } : {}), f } });
   const accountLabel = (id: string) => meta?.accounts.find((a) => a.id === id)?.label ?? id;
 
   const saveFlag = async () => {
@@ -232,6 +237,14 @@ export default function ReviewPage() {
             <Check className="h-5 w-5 text-ok" /> Nothing {filter === "flagged" ? "flagged" : "to review"} in {list.quarter}.
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
+            {filter !== "all" && list.all > 0 && (
+              <>
+                <button onClick={() => setFilter("all")} className="text-primary underline">
+                  See all {list.all} rows
+                </button>
+                {" · "}
+              </>
+            )}
             <Link href={{ pathname: "/", query: { q: list.quarter } }} className="underline">
               Back to the overview
             </Link>
@@ -262,7 +275,7 @@ export default function ReviewPage() {
           }
           onOpen={(i) => {
             go(i);
-            setView("cards");
+            setView("cards", false);
           }}
         />
       )}
@@ -560,4 +573,28 @@ function ProposalBox({ p, cardKey, onDone }: { p: Proposal; cardKey: string; onD
       </div>
     </div>
   );
+}
+
+const viewKey = "rentbook.review.view";
+const viewListeners = new Set<() => void>();
+function readView(): "cards" | "table" {
+  try {
+    return localStorage.getItem(viewKey) === "table" ? "table" : "cards";
+  } catch {
+    return "cards";
+  }
+}
+function saveView(v: "cards" | "table") {
+  try {
+    localStorage.setItem(viewKey, v);
+  } catch {
+    // private window or blocked storage: the choice just isn't remembered
+  }
+  viewListeners.forEach((f) => f());
+}
+function subscribeView(f: () => void) {
+  viewListeners.add(f);
+  return () => {
+    viewListeners.delete(f);
+  };
 }

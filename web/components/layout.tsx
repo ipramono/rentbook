@@ -8,13 +8,25 @@ const nav = [
   { href: "/year/", label: "Year", ready: true },
   { href: "/import/", label: "Import", ready: true },
   { href: "/review/", label: "Review", ready: true },
+  { href: "/review/?f=all", label: "All rows", ready: true },
   { href: "/reconcile/", label: "Reconcile", ready: true },
   { href: "/export/", label: "Export & close", ready: true },
   { href: "/summary/", label: "Session", ready: true },
 ];
 
 export function Layout({ entity, children }: { entity?: string; children: React.ReactNode }) {
-  const { pathname } = useRouter();
+  const { pathname, query } = useRouter();
+  // Keep the quarter being looked at when jumping between screens that take one.
+  const quarter = typeof query.q === "string" ? query.q : undefined;
+  const target = (href: string) => {
+    if (!quarter || !href.startsWith("/review/")) return href;
+    return href + (href.includes("?") ? "&" : "?") + "q=" + encodeURIComponent(quarter);
+  };
+  const isReview = pathname === "/review" || pathname === "/review/";
+  const active = (href: string) => {
+    if (href.startsWith("/review/")) return isReview && (query.f === "all") === href.includes("f=all");
+    return pathname === href || pathname + "/" === href;
+  };
   return (
     <div className="min-h-screen">
       <header className="border-b border-border">
@@ -25,8 +37,8 @@ export function Layout({ entity, children }: { entity?: string; children: React.
               n.ready ? (
                 <Link
                   key={n.href}
-                  href={n.href}
-                  className={cn("rounded-md px-3 py-1.5 hover:bg-muted", (pathname === n.href || pathname + "/" === n.href) && "bg-muted font-medium")}
+                  href={target(n.href)}
+                  className={cn("rounded-md px-3 py-1.5 hover:bg-muted", active(n.href) && "bg-muted font-medium")}
                 >
                   {n.label}
                 </Link>

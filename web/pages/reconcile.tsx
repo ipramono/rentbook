@@ -80,7 +80,7 @@ function Item({ r, extra, onChanged }: { r: RecRow; extra?: React.ReactNode; onC
       </td>
       <td className={cn("whitespace-nowrap py-1.5 pr-3 text-right tabular-nums", r.amount.cents > 0 && !r.explained && "text-ok")}>{r.amount.text}</td>
       <td className="whitespace-nowrap py-1.5 text-right text-xs">
-        <Link href={{ pathname: "/review/", query: { q: r.quarter, f: "all", k: r.key } }} className="text-primary underline">
+        <Link href={{ pathname: "/review/", query: { q: r.quarter, f: "all", k: r.key, v: "cards" } }} className="text-primary underline">
           Open in Review
         </Link>
         {r.explained ? (
