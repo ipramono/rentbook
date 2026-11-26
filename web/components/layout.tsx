@@ -4,12 +4,12 @@ import { useRouter } from "next/router";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-// Overview is home; then looking things up (most visits); then the quarter's
+// Looking things up first (owner's order, 2026-11-25); then the quarter's
 // steps in the order they're done; then the session log.
 const nav: { href: string; label: string; icon: LucideIcon; ready: boolean; gap?: boolean }[] = [
-  { href: "/", label: "Overview", icon: LayoutDashboard, ready: true },
-  { href: "/review/?f=all", label: "Transactions", icon: Table2, ready: true },
   { href: "/year/", label: "Year", icon: CalendarRange, ready: true },
+  { href: "/review/?f=all", label: "Transactions", icon: Table2, ready: true },
+  { href: "/", label: "Overview", icon: LayoutDashboard, ready: true },
   { href: "/import/", label: "Import", icon: Upload, ready: true, gap: true },
   { href: "/review/", label: "Review", icon: ListChecks, ready: true },
   { href: "/reconcile/", label: "Reconcile", icon: Scale, ready: true },
