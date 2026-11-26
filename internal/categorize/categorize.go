@@ -25,7 +25,7 @@ const ApproxPrefix = "approximate amount: "
 // It is pure: same inputs, same result.
 func Apply(cfg *config.Config, eng *rules.Engine, t core.Transaction, d *core.Decision, s *core.Suggestion) core.Transaction {
 	acct, _ := cfg.Account(t.AccountID)
-	in := rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
+	in := rules.InputOf(t)
 
 	t.Property, t.Category, t.PropertySource, t.CategorySource = "", "", "", ""
 	t.Detail, t.Note, t.ReviewReasons = "", "", nil

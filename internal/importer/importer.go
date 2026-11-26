@@ -80,6 +80,7 @@ func Parse(cfg *config.Config, accountID, name string, r io.Reader) (*Result, er
 	}
 
 	res := &Result{AccountID: accountID, File: file}
+	unlisted := 0 // card members not in config card_members
 	var rowErrs []error
 	occurrences := map[string]int{}
 	line := 1
@@ -96,12 +97,19 @@ func Parse(cfg *config.Config, accountID, name string, r io.Reader) (*Result, er
 		if blank(rec) {
 			continue
 		}
-		t, err := parseRow(f, cols, rec)
+		t, member, err := parseRow(f, cols, rec)
 		if err != nil {
 			if len(rowErrs) < maxRowErrors {
 				rowErrs = append(rowErrs, &RowError{file, line, err.Error()})
 			}
 			continue
+		}
+		if member != "" {
+			if alias, ok := cfg.CardMemberAlias(member); ok {
+				t.CardMember = alias
+			} else {
+				unlisted++
+			}
 		}
 		t.AccountID = accountID
 		t.SourceFile = file
@@ -115,6 +123,10 @@ func Parse(cfg *config.Config, accountID, name string, r io.Reader) (*Result, er
 		return nil, errors.Join(rowErrs...)
 	}
 	res.Warnings = checkBalances(file, res.Transactions)
+	if unlisted > 0 {
+		// The name is not repeated here: it is personal data.
+		res.Warnings = append(res.Warnings, fmt.Sprintf("%s: %d row(s) have a card member not listed under card_members in config; card_member rules skip them", file, unlisted))
+	}
 	return res, nil
 }
 
@@ -144,7 +156,9 @@ func resolveColumns(f config.Format, header []string) (map[string]column, error)
 	return cols, nil
 }
 
-func parseRow(f config.Format, cols map[string]column, rec []string) (core.Transaction, error) {
+// parseRow returns the row and, when the format reads card_member, the card
+// member's name (mapped to an alias by the caller, never stored).
+func parseRow(f config.Format, cols map[string]column, rec []string) (core.Transaction, string, error) {
 	get := func(logical string) (string, bool) {
 		c, ok := cols[logical]
 		if !ok || c.index < 0 {
@@ -160,14 +174,14 @@ func parseRow(f config.Format, cols map[string]column, rec []string) (core.Trans
 	ds, _ := get("date")
 	d, err := parseDate(ds, f.DateLayouts)
 	if err != nil {
-		return t, err
+		return t, "", err
 	}
 	t.Date = d
 
 	as, _ := get("amount")
 	amt, err := core.ParseMoney(as)
 	if err != nil {
-		return t, err
+		return t, "", err
 	}
 	if f.Sign == "invert" {
 		amt = -amt
@@ -176,7 +190,7 @@ func parseRow(f config.Format, cols map[string]column, rec []string) (core.Trans
 
 	desc, _ := get("description")
 	if desc == "" {
-		return t, fmt.Errorf("empty description")
+		return t, "", fmt.Errorf("empty description")
 	}
 	c := cols["description"]
 	t.DescriptionRaw = rec[c.index] // keep exactly as exported
@@ -187,11 +201,12 @@ func parseRow(f config.Format, cols map[string]column, rec []string) (core.Trans
 	if bs, ok := get("balance"); ok && bs != "" {
 		b, err := core.ParseMoney(bs)
 		if err != nil {
-			return t, fmt.Errorf("balance: %w", err)
+			return t, "", fmt.Errorf("balance: %w", err)
 		}
 		t.Balance = &b
 	}
-	return t, nil
+	member, _ := get("card_member")
+	return t, member, nil
 }
 
 func parseDate(s string, layouts []string) (time.Time, error) {

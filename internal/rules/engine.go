@@ -29,9 +29,15 @@ type rule struct {
 
 // Input is what rules look at.
 type Input struct {
-	AccountID string
-	Amount    core.Money
-	DescNorm  string // core.NormalizeDescription of the description
+	AccountID  string
+	Amount     core.Money
+	DescNorm   string // core.NormalizeDescription of the description
+	CardMember string // card member alias, if the export has one
+}
+
+// InputOf returns the rule input for a transaction.
+func InputOf(t core.Transaction) Input {
+	return Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm, CardMember: t.CardMember}
 }
 
 // CategoryResult is the outcome of category rules.
@@ -71,6 +77,9 @@ func (r *rule) matchLen(in Input) int {
 	}
 	s := r.spec
 	if len(s.Account) > 0 && !contains(s.Account, in.AccountID) {
+		return -1
+	}
+	if len(s.CardMember) > 0 && !contains(s.CardMember, in.CardMember) {
 		return -1
 	}
 	switch s.Direction {

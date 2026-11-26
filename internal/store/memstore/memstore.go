@@ -35,8 +35,12 @@ func (s *Store) Import(_ context.Context, b store.ImportBatch, txns []core.Trans
 	defer s.mu.Unlock()
 	st := store.ImportStats{Read: len(txns)}
 	for _, t := range txns {
-		if _, ok := s.txns[t.Key]; ok {
+		if old, ok := s.txns[t.Key]; ok {
 			st.Present++
+			if old.CardMember == "" && t.CardMember != "" {
+				old.CardMember = t.CardMember
+				s.txns[t.Key] = old
+			}
 			continue
 		}
 		if t.Balance != nil {

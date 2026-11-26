@@ -20,6 +20,7 @@ import (
 type cardJSON struct {
 	Key            string    `json:"key"`
 	AccountID      string    `json:"accountId"`
+	CardMember     string    `json:"cardMember,omitempty"` // alias only (config card_members)
 	Account        string    `json:"account"`
 	Date           string    `json:"date"`
 	Amount         moneyJSON `json:"amount"`
@@ -59,7 +60,7 @@ func pickable() []string {
 func (s *Server) card(t core.Transaction, flags map[string]core.Flag) cardJSON {
 	a, _ := s.opt.Config.Account(t.AccountID)
 	c := cardJSON{
-		Key: t.Key, AccountID: t.AccountID, Account: a.SourceLabel, Date: t.Date.Format("01/02/2006"), Amount: money(t.Amount),
+		Key: t.Key, AccountID: t.AccountID, CardMember: t.CardMember, Account: a.SourceLabel, Date: t.Date.Format("01/02/2006"), Amount: money(t.Amount),
 		Description: t.DescriptionRaw, Category: string(t.Category), CategorySource: t.CategorySource,
 		Property: t.Property, PropertySource: t.PropertySource, Period: t.Period, Note: t.Note,
 		Reasons: append([]string{}, t.ReviewReasons...), Detail: t.Detail,
@@ -285,7 +286,7 @@ func (s *Server) isProperty(code string) bool {
 // proposals offers rules wherever the owner's answer differs from what rules
 // alone give (the CLI's "save as rule?"), with an impact preview.
 func (s *Server) proposals(eng *rules.Engine, t core.Transaction, d core.Decision, all []core.Transaction) []proposalJSON {
-	in := rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
+	in := rules.InputOf(t)
 	acct, _ := s.opt.Config.Account(t.AccountID)
 	var props []rules.Proposal
 	if eng.Category(in).Category != d.Category {
@@ -307,7 +308,7 @@ func (s *Server) previewJSON(eng *rules.Engine, p rules.Proposal, exclude string
 	inputs := make([]rules.Input, 0, len(all))
 	for _, x := range all {
 		if x.Key != exclude {
-			inputs = append(inputs, rules.Input{AccountID: x.AccountID, Amount: x.Amount, DescNorm: x.DescriptionNorm})
+			inputs = append(inputs, rules.InputOf(x))
 		}
 	}
 	defaults := map[string]string{}
@@ -341,7 +342,7 @@ func (s *Server) proposalFor(r *http.Request, eng *rules.Engine, req ruleReq) (r
 	if norm == "" || !strings.Contains(t.DescriptionNorm, norm) {
 		return rules.Proposal{}, t, nil, errors.New("the pattern must appear in this transaction's description")
 	}
-	in := rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
+	in := rules.InputOf(t)
 	var p rules.Proposal
 	switch req.Kind {
 	case "category":

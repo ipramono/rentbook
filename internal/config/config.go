@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -20,7 +21,33 @@ type Config struct {
 	Properties []Property        `yaml:"properties"`
 	Accounts   []Account         `yaml:"accounts"`
 	Formats    map[string]Format `yaml:"formats"`
-	AI         AI                `yaml:"ai"`
+	// CardMembers maps a card export's Card Member name to a short alias.
+	// Only the alias is stored; rules match it with card_member (SPEC.md §3).
+	CardMembers map[string]string `yaml:"card_members,omitempty"`
+	AI          AI                `yaml:"ai"`
+}
+
+// CardMemberAlias returns the alias for a card member name, matched without
+// regard to case or spacing, and whether the name is listed.
+func (c *Config) CardMemberAlias(name string) (string, bool) {
+	norm := func(s string) string { return strings.ToUpper(strings.Join(strings.Fields(s), " ")) }
+	n := norm(name)
+	for k, v := range c.CardMembers {
+		if norm(k) == n {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// IsCardMemberAlias reports whether alias is one of the configured aliases.
+func (c *Config) IsCardMemberAlias(alias string) bool {
+	for _, v := range c.CardMembers {
+		if v == alias {
+			return true
+		}
+	}
+	return false
 }
 
 // Entity is the partnership.
@@ -155,6 +182,18 @@ func (c *Config) Validate() error {
 		}
 		if f.Sign != "as_is" && f.Sign != "invert" {
 			add("format %s: sign must be as_is or invert, got %q", name, f.Sign)
+		}
+		if h := strings.TrimSuffix(f.Columns["card_member"], "?"); h != "" {
+			for _, d := range f.Drop {
+				if strings.EqualFold(strings.TrimSpace(d), strings.TrimSpace(h)) {
+					add("format %s: %q is both read (card_member) and dropped", name, h)
+				}
+			}
+		}
+	}
+	for k, v := range c.CardMembers {
+		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" || strings.ContainsAny(v, " \t") {
+			add("card_members: each entry needs a name and a one-word alias")
 		}
 	}
 

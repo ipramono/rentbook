@@ -86,8 +86,12 @@ accounts:
 | `provenance` | `rule:<id>` · `decision` · `ai` · `default` · `unresolved`, plus the rule/AI reason |
 | `review_status` | `ok` · `needs_review` (with reason codes) · `reviewed` |
 
-Exports also carry columns the tool never stores, such as Amex `Card Member`. They are dropped at
-parse time.
+Exports also carry columns the tool never stores, such as Amex `Account #`. They are dropped at
+parse time. Amex `Card Member` is read only to map it to a short **alias** from config
+`card_members` (name → alias, in the private config); only the alias is stored (`card_member`),
+never the name, and it is never sent to AI or written to the context pack. A row whose card member
+isn't listed keeps an empty alias and the import warns (without the name). Re-importing an export
+fills in the alias on rows stored before it was read (owner decision 2026-11-25).
 
 ### 3.1 Categories
 
@@ -134,8 +138,9 @@ formats:
     date_layouts: ["01/02/2006"]
     sign: as_is                                         # charges negative
   amex:
-    columns: { date: "Date", description: "Description", amount: "Amount" }
-    drop: ["Card Member", "Account #"]   # real export also has "Receipt"; never read
+    columns: { date: "Date", description: "Description", amount: "Amount",
+               card_member: "Card Member?" }   # mapped to an alias via card_members
+    drop: ["Account #"]                  # real export also has "Receipt"; never read
     date_layouts: ["01/02/2006"]
     sign: invert                                        # export: charges +, payments −
 ```
@@ -212,7 +217,8 @@ category_rules:
 ```
 
 Conditions: exactly one of `match` (substring) or `regex` (RE2, case-insensitive), plus
-optional `account`, `direction`, `amount` (exact or min/max, signed). All conditions must hold.
+optional `account`, `card_member` (alias from `card_members`; one or a list), `direction`,
+`amount` (exact or min/max, signed). All conditions must hold.
 
 **Precedence: longest match wins.** Among matching rules, the winner has the longest matched
 text (the literal for `match`, the matched span for `regex`). Ties go to the rule with more
@@ -674,7 +680,7 @@ CI to pass, with no direct pushes.
 | Topic | Decision |
 |---|---|
 | Rule precedence | Longest match; then more conditions; a remaining conflicting tie → review |
-| Rule format | substring or regex, plus optional account, direction, amount exact/range |
+| Rule format | substring or regex, plus optional account, card member alias, direction, amount exact/range |
 | Quarter date | Calendar quarters by transaction date (Chase card: Transaction Date) |
 | Late items | Booked in the override period; flagged if that quarter is closed |
 | Cross-property carriers | Known: shared card (WW+FK) and cards paid from another property's checking. One-offs possible anywhere, so review can reassign property. Q3 will confirm. |

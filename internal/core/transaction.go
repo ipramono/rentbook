@@ -22,6 +22,7 @@ type Transaction struct {
 	DescriptionNorm string    // upper-cased, whitespace collapsed
 	BankType        string    // the export's Type column, if any
 	CheckNo         string
+	CardMember      string // alias of the card member from config card_members; never the name
 	Balance         *Money // running balance, checking exports only
 	SourceFile      string // base name of the file it was first imported from
 	SourceLine      int    // 1-based line in that file (header is line 1)

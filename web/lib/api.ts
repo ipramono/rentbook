@@ -87,6 +87,7 @@ export type Year = { year: number; years: number[]; quarters: [YearQuarter, Year
 export type ReviewCard = {
   key: string;
   accountId: string;
+  cardMember?: string;
   account: string;
   date: string;
   amount: Money;

@@ -86,6 +86,24 @@ func TestAmexSignInvertedAndCardMemberNotKept(t *testing.T) {
 	}
 }
 
+// The card member is kept only as its alias; an unlisted name keeps no alias
+// and is counted in a warning that doesn't repeat it.
+func TestCardMemberAlias(t *testing.T) {
+	r := mustParse(t, "shared-card", "Date,Receipt,Description,Card Member,Account #,Amount\n"+
+		"09/14/2026,,CITY WATER UTIL,d  emo,-99999,160.6\n"+
+		"09/15/2026,,CITY WATER UTIL,SOME PERSON,-99999,12.5\n")
+	if got := r.Transactions[0].CardMember; got != "demo" {
+		t.Errorf("listed member alias = %q, want demo (matched ignoring case and spacing)", got)
+	}
+	if got := r.Transactions[1].CardMember; got != "" {
+		t.Errorf("unlisted member alias = %q, want empty", got)
+	}
+	w := strings.Join(r.Warnings, "\n")
+	if !strings.Contains(w, "1 row(s) have a card member not listed") || strings.Contains(w, "SOME PERSON") {
+		t.Errorf("warnings = %q", w)
+	}
+}
+
 func TestChaseCardUsesTransactionDate(t *testing.T) {
 	r := mustParse(t, "sp-card", "Card,Transaction Date,Post Date,Description,Category,Type,Amount,Memo\n"+
 		"0202,01/03/2026,01/04/2026,LEDGERLY *Books Online,Office & Shipping,Sale,-42.01,\n")

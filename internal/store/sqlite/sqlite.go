@@ -119,12 +119,18 @@ func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Tra
 		return st, err
 	}
 	ins, err := tx.PrepareContext(ctx, `INSERT INTO transactions
-		(key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, balance_cents, source_file, source_line, batch_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING`)
+		(key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, card_member, balance_cents, source_file, source_line, batch_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING`)
 	if err != nil {
 		return st, err
 	}
 	defer func() { _ = ins.Close() }()
+	// A re-import fills in the card member of rows stored before it was read.
+	fill, err := tx.PrepareContext(ctx, `UPDATE transactions SET card_member = ? WHERE key = ? AND card_member = ''`)
+	if err != nil {
+		return st, err
+	}
+	defer func() { _ = fill.Close() }()
 	for _, t := range txns {
 		if t.Key == "" {
 			return st, errors.New("sqlite: transaction without key")
@@ -134,14 +140,19 @@ func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Tra
 			bal = int64(*t.Balance)
 		}
 		r, err := ins.ExecContext(ctx, t.Key, t.AccountID, t.Date.Format(core.DateLayout), int64(t.Amount),
-			t.DescriptionRaw, t.DescriptionNorm, t.BankType, t.CheckNo, bal, t.SourceFile, t.SourceLine, batchID)
+			t.DescriptionRaw, t.DescriptionNorm, t.BankType, t.CheckNo, t.CardMember, bal, t.SourceFile, t.SourceLine, batchID)
 		if err != nil {
 			return st, err
 		}
 		if n, _ := r.RowsAffected(); n == 1 {
 			st.New++
-		} else {
-			st.Present++
+			continue
+		}
+		st.Present++
+		if t.CardMember != "" {
+			if _, err := fill.ExecContext(ctx, t.CardMember, t.Key); err != nil {
+				return st, err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE import_batches SET rows_new = ? WHERE id = ?`, st.New, batchID); err != nil {
@@ -152,7 +163,7 @@ func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Tra
 
 // Transactions implements store.Store.
 func (s *Store) Transactions(ctx context.Context, f store.Filter) ([]core.Transaction, error) {
-	q := `SELECT key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, balance_cents, source_file, source_line,
+	q := `SELECT key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, card_member, balance_cents, source_file, source_line,
 		property, category, period, property_source, category_source, detail, review_reasons, note
 		FROM transactions WHERE 1=1`
 	var args []any
@@ -182,7 +193,7 @@ func (s *Store) Transactions(ctx context.Context, f store.Filter) ([]core.Transa
 		var bal sql.NullInt64
 		var category, reasons string
 		if err := rows.Scan(&t.Key, &t.AccountID, &date, &amount, &t.DescriptionRaw, &t.DescriptionNorm,
-			&t.BankType, &t.CheckNo, &bal, &t.SourceFile, &t.SourceLine,
+			&t.BankType, &t.CheckNo, &t.CardMember, &bal, &t.SourceFile, &t.SourceLine,
 			&t.Property, &category, &t.Period, &t.PropertySource, &t.CategorySource, &t.Detail, &reasons, &t.Note); err != nil {
 			return nil, err
 		}

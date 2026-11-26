@@ -344,7 +344,7 @@ export default function ReviewPage() {
           <Card className="max-w-3xl">
             <div className="flex items-baseline justify-between gap-4">
               <p className="text-sm text-muted-foreground">
-                {card.account} · {card.date}
+                {card.account}{card.cardMember ? ` (card: ${card.cardMember})` : ""} · {card.date}
               </p>
               <p className={cn("text-2xl font-semibold tabular-nums", card.amount.cents > 0 && "text-ok")}>{card.amount.text}</p>
             </div>

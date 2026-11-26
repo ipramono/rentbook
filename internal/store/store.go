@@ -35,7 +35,8 @@ type Filter struct {
 // Store is the persistence boundary for rentbook.
 type Store interface {
 	// Import stores a batch atomically. Transactions whose Key already exists
-	// are counted as Present and left unchanged (first import wins provenance).
+	// are counted as Present and left unchanged (first import wins provenance),
+	// except that an empty CardMember is filled in from the new row.
 	Import(ctx context.Context, b ImportBatch, txns []core.Transaction) (ImportStats, error)
 	// Transactions returns matching transactions ordered by date, account, key.
 	Transactions(ctx context.Context, f Filter) ([]core.Transaction, error)

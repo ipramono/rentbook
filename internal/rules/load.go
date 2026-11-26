@@ -26,16 +26,19 @@ type File struct {
 
 // RuleSpec is one rule as written by the owner.
 type RuleSpec struct {
-	ID        string            `yaml:"id,omitempty"`
-	Match     string            `yaml:"match,omitempty"`
-	Regex     string            `yaml:"regex,omitempty"`
-	Account   StringList        `yaml:"account,omitempty"`
-	Direction string            `yaml:"direction,omitempty"` // in | out
-	Amount    *AmountCond       `yaml:"amount,omitempty"`
-	Category  string            `yaml:"category,omitempty"`  // category rules
-	Property  string            `yaml:"property,omitempty"`  // property rules
-	ByAmount  map[string]string `yaml:"by_amount,omitempty"` // property rules: amount -> property
-	Tolerance string            `yaml:"tolerance,omitempty"` // by_amount window: "3%" or "5.00" (default exact)
+	ID      string     `yaml:"id,omitempty"`
+	Match   string     `yaml:"match,omitempty"`
+	Regex   string     `yaml:"regex,omitempty"`
+	Account StringList `yaml:"account,omitempty"`
+	// CardMember limits the rule to rows whose card member alias (config
+	// card_members) is one of these.
+	CardMember StringList        `yaml:"card_member,omitempty"`
+	Direction  string            `yaml:"direction,omitempty"` // in | out
+	Amount     *AmountCond       `yaml:"amount,omitempty"`
+	Category   string            `yaml:"category,omitempty"`  // category rules
+	Property   string            `yaml:"property,omitempty"`  // property rules
+	ByAmount   map[string]string `yaml:"by_amount,omitempty"` // property rules: amount -> property
+	Tolerance  string            `yaml:"tolerance,omitempty"` // by_amount window: "3%" or "5.00" (default exact)
 
 	line int // position in the file, for messages
 }
@@ -204,6 +207,11 @@ func compile(f File, cfg *config.Config) (*Engine, error) {
 				bad("unknown account %q", a)
 			}
 		}
+		for _, m := range s.CardMember {
+			if cfg != nil && !cfg.IsCardMemberAlias(m) {
+				bad("unknown card_member %q (add it to card_members in config)", m)
+			}
+		}
 		switch s.Direction {
 		case "", "in", "out":
 		default:
@@ -215,6 +223,9 @@ func compile(f File, cfg *config.Config) (*Engine, error) {
 		r.conditions = len(s.Account)
 		if len(s.Account) > 0 {
 			r.conditions = 1
+		}
+		if len(s.CardMember) > 0 {
+			r.conditions++
 		}
 		if s.Direction != "" {
 			r.conditions++

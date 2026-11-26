@@ -126,6 +126,40 @@ property_rules:
 	}
 }
 
+// card_member is one condition like the others: with the same match it beats
+// a rule with fewer conditions, doesn't apply to other card members or rows
+// without one, and a tie with a disagreeing rule still goes to review.
+func TestCardMemberCondition(t *testing.T) {
+	const amountRule = `
+property_rules:
+  - match: "GREENLEAF"
+    account: shared-card
+    by_amount: { "-150.00": WW }
+`
+	tie := load(t, amountRule+"  - { match: \"GREENLEAF\", account: shared-card, card_member: demo, property: SP }\n")
+	x := in("shared-card", -15000, "GREENLEAF LANDSCAPING")
+	x.CardMember = "demo"
+	if got := tie.Property(x, "WW"); !got.Ambiguous {
+		t.Errorf("tied rules that disagree should go to review, got %+v", got)
+	}
+	e := load(t, amountRule+"  - { match: \"GREENLEAF\", account: shared-card, card_member: demo, direction: out, property: SP }\n")
+	withMember := func(m string) Input {
+		x := in("shared-card", -15000, "GREENLEAF LANDSCAPING")
+		x.CardMember = m
+		return x
+	}
+	for _, tt := range []struct {
+		member, want string
+	}{{"demo", "SP"}, {"", "WW"}, {"other", "WW"}} {
+		if got := e.Property(withMember(tt.member), "WW"); got.Property != tt.want || got.Ambiguous {
+			t.Errorf("member %q: got %+v, want %s", tt.member, got, tt.want)
+		}
+	}
+	if _, err := Load([]byte("property_rules:\n  - { match: X, card_member: nobody, property: SP }\n"), exampleCfg(t)); err == nil || !strings.Contains(err.Error(), "unknown card_member") {
+		t.Errorf("unknown alias: err = %v", err)
+	}
+}
+
 func TestPropertyRulesDisagree(t *testing.T) {
 	e := load(t, `
 property_rules:

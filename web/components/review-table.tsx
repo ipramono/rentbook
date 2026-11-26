@@ -211,7 +211,10 @@ export function ReviewTable({
                   <input type="checkbox" aria-label="Tick row" checked={picked.has(c.key)} onChange={() => toggle(c.key)} disabled={readOnly} />
                 </td>
                 <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{c.date}</td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">{c.account}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">
+                  {c.account}
+                  {c.cardMember && <div className="text-xs" title="Card member (alias from config)">card: {c.cardMember}</div>}
+                </td>
                 <td className="px-2 py-1.5">
                   <button className="text-left font-mono text-xs hover:underline" title="Open as a card" onClick={() => onOpen(i)}>
                     {c.description}

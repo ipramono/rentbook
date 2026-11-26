@@ -70,6 +70,37 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("reimport fills a missing card member only", func(t *testing.T) {
+		s := newStore(t)
+		withM := a
+		withM.CardMember = "demo"
+		if _, err := s.Import(ctx, batch, []core.Transaction{a, b}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Import(ctx, batch, []core.Transaction{withM}); err != nil {
+			t.Fatal(err)
+		}
+		changed := withM
+		changed.CardMember = "other"
+		st, err := s.Import(ctx, batch, []core.Transaction{changed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st != (store.ImportStats{Read: 1, Present: 1}) {
+			t.Errorf("stats = %+v", st)
+		}
+		got, err := s.Transactions(ctx, store.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range got {
+			want := map[string]string{a.Key: "demo", b.Key: ""}[g.Key]
+			if g.CardMember != want {
+				t.Errorf("%s card member = %q, want %q", g.Key, g.CardMember, want)
+			}
+		}
+	})
+
 	t.Run("first import keeps provenance", func(t *testing.T) {
 		s := newStore(t)
 		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
