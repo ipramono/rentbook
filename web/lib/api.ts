@@ -17,6 +17,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export type Property = { code: string; name: string; partial: boolean; scopeLabel?: string };
+// propertyName shows a property's name from config; codes stay for keys, files and sheet tabs.
+export const propertyName = (meta: { properties: Property[] } | undefined, code: string) => meta?.properties.find((p) => p.code === code)?.name ?? code;
 export type Account = { id: string; label: string; type: string; defaultProperty: string };
 export type Meta = {
   entity: string;

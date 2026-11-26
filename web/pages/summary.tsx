@@ -5,7 +5,7 @@ import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { api, type Meta, type SessionSummary } from "@/lib/api";
+import { api, propertyName, type Meta, type SessionSummary } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export default function SummaryPage() {
@@ -164,7 +164,7 @@ export default function SummaryPage() {
                   {s.totals.map((t, i) => (
                     <tr key={i} className="border-t border-border">
                       <td className="py-1.5 pr-3">{t.quarter}</td>
-                      <td className="py-1.5 pr-3 font-medium">{t.property}</td>
+                      <td className="py-1.5 pr-3 font-medium">{propertyName(meta, t.property)}</td>
                       <td className="py-1.5 pr-3">{t.category}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums text-muted-foreground">{t.before.text}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{t.after.text}</td>

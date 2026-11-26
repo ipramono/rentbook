@@ -72,7 +72,7 @@ export default function Overview() {
               {meta.properties.map((p) => (
                 <li key={p.code} className="flex justify-between">
                   <Link href={{ pathname: "/review/", query: { q: status.quarter, f: "all", property: p.code } }} className="hover:underline" title="See all rows">
-                    {p.code} <span className="text-muted-foreground">{p.name}</span>
+                    {p.name}
                     {p.partial && <span className="text-muted-foreground"> (partial: {p.scopeLabel})</span>}
                   </Link>
                   <span className="tabular-nums">{status.byProperty[p.code] ?? 0}</span>

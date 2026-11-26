@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -141,19 +142,41 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 	for _, m := range rep.NonDesignated {
 		out.NonDesignated = append(out.NonDesignated, nonDesignatedJSON{Card: row(m.Card), PaidBy: label(m.Checking.AccountID), PaidOn: m.Checking.Date.Format(sheet.DateLayout)})
 	}
+	// Sentences use property names; A, B and entry fields keep codes.
+	names := map[string]string{}
+	for _, pr := range cfg.Properties {
+		names[pr.Code] = pr.Name
+	}
+	name := func(code string) string {
+		if n := names[code]; n != "" {
+			return n
+		}
+		return code
+	}
+	// Entry notes are built with codes ("WW's charges", "FK transferred to SP").
+	codeRE := regexp.MustCompile(`\b[A-Z0-9]+\b`)
+	nameNote := func(s string) string {
+		return codeRE.ReplaceAllStringFunc(s, func(w string) string {
+			if n := names[w]; n != "" {
+				return n
+			}
+			return w
+		})
+	}
 	for _, p := range rep.Pairs {
-		pj := pairJSON{A: p.A, B: p.B, Opening: reconcile.Owes(p.A, p.B, p.Opening), Closing: reconcile.Owes(p.A, p.B, p.Closing), Settled: p.Closing == 0,
-			Carried: reconcile.Owes(p.A, p.B, p.Opening), New: reconcile.Owes(p.A, p.B, p.New), Earlier: []originJSON{}, Entries: []entryJSON{}}
+		owes := func(n core.Money) string { return reconcile.Owes(name(p.A), name(p.B), n) }
+		pj := pairJSON{A: p.A, B: p.B, Opening: owes(p.Opening), Closing: owes(p.Closing), Settled: p.Closing == 0,
+			Carried: owes(p.Opening), New: owes(p.New), Earlier: []originJSON{}, Entries: []entryJSON{}}
 		quarters := make([]string, 0, len(p.Earlier))
 		for q := range p.Earlier {
 			quarters = append(quarters, q)
 		}
 		sort.Strings(quarters)
 		for _, q := range quarters {
-			pj.Earlier = append(pj.Earlier, originJSON{Quarter: q, Text: reconcile.Owes(p.A, p.B, p.Earlier[q])})
+			pj.Earlier = append(pj.Earlier, originJSON{Quarter: q, Text: owes(p.Earlier[q])})
 		}
 		for _, e := range p.Entries {
-			ej := entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: e.Note}
+			ej := entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: nameNote(e.Note)}
 			if !e.ChargesFrom.IsZero() {
 				ej.ChargesFrom, ej.ChargesTo = e.ChargesFrom.Format(sheet.DateLayout), e.ChargesTo.Format(sheet.DateLayout)
 			}

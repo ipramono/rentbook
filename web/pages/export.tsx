@@ -28,7 +28,7 @@ function PropertyExport({ p, quarter, disabled }: { p: ExportProperty; quarter: 
     <Card className="flex flex-col">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          {p.code} <span className="text-sm font-normal text-muted-foreground">{p.name}</span>
+          {p.name} <span className="text-sm font-normal text-muted-foreground">({p.code})</span>
         </h2>
         {p.partial && <Badge title={p.scopeLabel}>partial</Badge>}
       </div>
@@ -36,7 +36,7 @@ function PropertyExport({ p, quarter, disabled }: { p: ExportProperty; quarter: 
         {p.rows} row{p.rows === 1 ? "" : "s"} · P&amp;L net <span className={cn("font-medium tabular-nums", p.net.cents >= 0 ? "text-ok" : "text-foreground")}>{p.net.text}</span>
       </p>
       <Button className="mt-4" onClick={copy} disabled={disabled || p.rows === 0}>
-        {copied ? <Check className="h-4 w-4" /> : <ClipboardCopy className="h-4 w-4" />} {copied ? `Copied ${p.rows} rows` : `Copy ${p.code} rows`}
+        {copied ? <Check className="h-4 w-4" /> : <ClipboardCopy className="h-4 w-4" />} {copied ? `Copied ${p.rows} rows` : `Copy ${p.name} rows`}
       </Button>
       <p className="mt-2 text-xs text-muted-foreground">
         Then open the <span className="font-medium text-foreground">{tab}</span> tab, click cell <span className="font-medium text-foreground">B5</span> and paste (⌘V).

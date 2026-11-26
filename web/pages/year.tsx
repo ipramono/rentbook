@@ -100,7 +100,7 @@ export default function YearPage() {
                 <thead className="border-b border-border">
                   <tr>
                     <th className="px-4 py-2 text-left font-semibold">
-                      {p.code} <span className="font-normal text-muted-foreground">{p.name}</span>
+                      {p.name}
                       {p.partial && <span className="font-normal text-muted-foreground"> · partial ({p.scopeLabel})</span>}
                     </th>
                     {data.quarters.map((q) => (

@@ -6,7 +6,7 @@ import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { api, postJSON, type Meta, type RecRow, type Reconcile } from "@/lib/api";
+import { api, postJSON, propertyName, type Meta, type RecRow, type Reconcile } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const kindLabel: Record<string, string> = { paid_for: "paid for", card_share: "card share", transfer: "transfer" };
@@ -220,7 +220,7 @@ export default function ReconcilePage() {
               <Card key={p.a + p.b}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="font-medium">
-                    {p.a} <span className="text-muted-foreground">/</span> {p.b}
+                    {propertyName(meta, p.a)} <span className="text-muted-foreground">/</span> {propertyName(meta, p.b)}
                   </h3>
                   <span className={cn("text-lg font-semibold", p.settled ? "text-ok" : "text-foreground")}>{p.settled ? "settled" : p.closing}</span>
                 </div>
@@ -254,7 +254,7 @@ export default function ReconcilePage() {
                             <Badge>{kindLabel[e.kind] ?? e.kind}</Badge>
                           </td>
                           <td className="py-1.5 pr-3">
-                            <span className="font-medium">{e.owedBy}</span> owes <span className="font-medium">{e.owedTo}</span>
+                            <span className="font-medium">{propertyName(meta, e.owedBy)}</span> owes <span className="font-medium">{propertyName(meta, e.owedTo)}</span>
                             <div className="text-xs text-muted-foreground">
                               {e.note}
                               {e.chargesFrom && ` · charges from ${e.chargesFrom === e.chargesTo ? e.chargesFrom : `${e.chargesFrom} to ${e.chargesTo}`}, paid ${e.date}`}
@@ -285,7 +285,7 @@ export default function ReconcilePage() {
                   {d.unpaid.map((u, i) => (
                     <tr key={i} className="border-t border-border first:border-t-0">
                       <td className="py-1.5 pr-3">{u.account}</td>
-                      <td className="py-1.5 pr-3 font-medium">{u.property}</td>
+                      <td className="py-1.5 pr-3 font-medium">{propertyName(meta, u.property)}</td>
                       <td className="py-1.5 pr-3 text-muted-foreground">unpaid since {u.since}</td>
                       <td className="py-1.5 pr-3">{u.stale && <Badge tone="warn">over {d.staleDays} days: payment missing?</Badge>}</td>
                       <td className="py-1.5 text-right tabular-nums">{u.amount.text}</td>

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,17 @@ func TestReconcileView(t *testing.T) {
 			any = true
 			if p.A == p.B || (!strings.Contains(p.Closing, " owes ") && p.Closing != "settled") || p.Settled != (p.Closing == "settled") {
 				t.Errorf("pair %+v", p)
+			}
+			// Sentences name properties ("Property A owes ..."), not codes.
+			if !p.Settled && !strings.HasPrefix(p.Closing, "Property ") {
+				t.Errorf("closing %q should use property names", p.Closing)
+			}
+			for _, e := range p.Entries {
+				for _, code := range []string{"SP", "WW", "FK"} {
+					if regexp.MustCompile(`\b` + code + `\b`).MatchString(e.Note) {
+						t.Errorf("entry note %q should use property names", e.Note)
+					}
+				}
 			}
 		}
 	}
