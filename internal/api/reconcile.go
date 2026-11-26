@@ -47,6 +47,9 @@ type entryJSON struct {
 	Amount      moneyJSON `json:"amount"`
 	Note        string    `json:"note"`
 	Keys        []string  `json:"keys"` // the rows behind the entry ("Show rows")
+	// Transfers: the owner marked it not a debt (an explanation on one of
+	// its rows); it counts toward no balance.
+	NotDebt *explainedJSON `json:"notDebt,omitempty"`
 }
 
 type pairJSON struct {
@@ -130,14 +133,18 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		return out
 	}
 	now := time.Now()
-	rep := reconcile.Report(cfg, txns, q, now)
+	explainedSet := map[string]bool{}
+	for k := range explained {
+		explainedSet[k] = true
+	}
+	rep := reconcile.Report(cfg, txns, q, now, explainedSet)
 	asOf, running := rep.End, false
 	if today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC); today.Before(rep.End) {
 		asOf, running = today, true
 	}
 	out := reconcileJSON{
 		Quarter: q.String(), End: rep.End.Format(sheet.DateLayout), AsOf: asOf.Format(sheet.DateLayout), Running: running, Matched: rep.Matched, Reversed: rep.Reversed, NeedsReview: len(report.Unresolved(txns, q)),
-		StaleDays: reconcile.StaleUnpaidDays, Open: rep.OpenCount(s.explainedKeys(r)), NonDesignated: []nonDesignatedJSON{}, UnmatchedCard: rows(rep.UnmatchedCard),
+		StaleDays: reconcile.StaleUnpaidDays, Open: rep.OpenCount(explainedSet), NonDesignated: []nonDesignatedJSON{}, UnmatchedCard: rows(rep.UnmatchedCard),
 		UnmatchedChecking: rows(rep.UnmatchedChecking), Pairs: []pairJSON{}, Unpaid: []unpaidJSON{}, UnpairedTransfers: rows(rep.UnpairedTransfers),
 	}
 	for _, m := range rep.NonDesignated {
@@ -178,6 +185,14 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, e := range p.Entries {
 			ej := entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: nameNote(e.Note), Keys: e.Keys}
+			if e.NotDebt {
+				for _, k := range e.Keys {
+					if x, ok := explained[k]; ok {
+						ej.NotDebt = &explainedJSON{Note: x.Note, At: x.At.Format(sheet.DateLayout)}
+						break
+					}
+				}
+			}
 			if !e.ChargesFrom.IsZero() {
 				ej.ChargesFrom, ej.ChargesTo = e.ChargesFrom.Format(sheet.DateLayout), e.ChargesTo.Format(sheet.DateLayout)
 			}

@@ -351,7 +351,10 @@ Entries, each `(date, owed_by, owed_to, amount, reason, item keys)`:
      unreconciled report.
    When each property pays its own share, this produces no due-to/from entries.
 3. **Settlement**: a `Transfer` between two properties' checking accounts reduces the balance
-   between them.
+   between them. The owner can mark such a transfer **not a debt** (owner decision 2026-11-26,
+   e.g. a reused account swept of a sold property's cash): it is an explanation on one of its
+   rows, the entry stays listed with the note, and it counts toward no balance. Only transfers:
+   card shares and paid-for entries follow from rows, and a wrong one is fixed on the rows.
 
 The report shows, per property pair: the opening balance, new items (listed), settlements, and
 the closing balance, marked **settled** (0 within tolerance) or **open**.
@@ -688,7 +691,7 @@ CI to pass, with no direct pushes.
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
 | Session summary (2026-11-23) | On screen + "Copy as text": decisions, rules added, open flags, totals changed; since server start, in memory only. |
-| Reconcile screen (2026-11-23) | View only, plus per item "Open in Review" and "Mark as explained" (note, undoable, still shown). Who-owes-whom entries link to the rows behind them in any quarter (2026-11-26). No manual "record settlement": debts are settled with real transfers between checking accounts. |
+| Reconcile screen (2026-11-23) | View only, plus per item "Open in Review" and "Mark as explained" (note, undoable, still shown). Who-owes-whom entries link to the rows behind them in any quarter, and a transfer between properties can be marked "not a debt" with a note (2026-11-26). No manual "record settlement": debts are settled with real transfers between checking accounts. |
 | Export & close (2026-11-23) | Copy the row block only per property tab (paste at B5), no totals block. Closing locks the quarter's rows (no edits; rules don't change them); "Reopen quarter" unlocks and is recorded. |
 | Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
 | Ask Claude at no per-use cost (2026-11-22) | Default is "Copy for Claude": paste the redacted text into the Claude app (subscription); paste the answer back to apply it. The API Send stays optional. |
@@ -859,7 +862,9 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    charges it covered as well as the payment date. Each entry has **Show rows** (2026-11-26):
    Transactions lists exactly the rows behind it (the payment and the charges it covered, or
    both sides of a transfer), whatever quarter they're booked in, since a card share's charges
-   can be a quarter earlier than its payment. While a quarter is still running, unpaid
+   can be a quarter earlier than its payment. A transfer entry also has **Not a debt** (note
+   required, **Undo**; §6.2): struck through, it no longer counts toward the balance, and
+   `rentbook reconcile` marks it and leaves it out of `due-to-from.csv`. While a quarter is still running, unpaid
    card shares are aged as of **today** (not the quarter's end).
 5. **Export & close:** per property, **"Copy <code> rows"** puts the **row block only** on the
    clipboard (owner decision 2026-11-23): tab-separated, columns B..H in the sheet's formats, no

@@ -6,7 +6,7 @@ import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { api, postJSON, propertyName, type Meta, type RecRow, type Reconcile } from "@/lib/api";
+import { api, postJSON, propertyName, type Meta, type RecEntry, type RecRow, type Reconcile } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const kindLabel: Record<string, string> = { paid_for: "paid for", card_share: "card share", transfer: "transfer" };
@@ -123,6 +123,100 @@ function Check1({ title, hint, rows, extra, onChanged }: { title: string; hint: 
         </table>
       )}
     </div>
+  );
+}
+
+// EntryRow is one who-owes-whom line. A transfer between two properties can
+// be marked "not a debt" (e.g. a reused account swept of a sold property's
+// cash): it stays listed, struck through, and counts toward no balance.
+function EntryRow({ e, quarter, meta, onChanged }: { e: RecEntry; quarter: string; meta?: Meta; onChanged: () => void }) {
+  const [writing, setWriting] = React.useState(false);
+  const [note, setNote] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string>();
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await f();
+      setWriting(false);
+      setNote("");
+      onChanged();
+    } catch (err) {
+      setError(String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () => run(() => postJSON("/reconcile/explain", { key: e.keys[0], note }));
+  const undo = () => run(() => Promise.all(e.keys.map((k) => api(`/reconcile/explain/${encodeURIComponent(k)}`, { method: "DELETE" }))));
+  return (
+    <tr className={cn("border-t border-border align-top", e.notDebt && "text-muted-foreground")}>
+      <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{e.date}</td>
+      <td className="py-1.5 pr-3">
+        <Badge>{kindLabel[e.kind] ?? e.kind}</Badge>
+      </td>
+      <td className="py-1.5 pr-3">
+        <span className={cn(e.notDebt && "line-through")}>
+          <span className="font-medium">{propertyName(meta, e.owedBy)}</span> owes <span className="font-medium">{propertyName(meta, e.owedTo)}</span>
+        </span>
+        <div className="text-xs text-muted-foreground">
+          {e.note}
+          {e.chargesFrom && ` · charges from ${e.chargesFrom === e.chargesTo ? e.chargesFrom : `${e.chargesFrom} to ${e.chargesTo}`}, paid ${e.date}`}
+        </div>
+        {e.notDebt && (
+          <div className="mt-0.5 text-xs">
+            <Badge tone="ok">not a debt</Badge> {e.notDebt.note} <span className="opacity-70">({e.notDebt.at})</span>
+          </div>
+        )}
+        {writing && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <input
+              autoFocus
+              aria-label="Why isn't this a debt?"
+              placeholder="Why isn't this a debt? e.g. swept a sold property's cash"
+              maxLength={300}
+              className="w-96 max-w-full rounded-md border border-border bg-background px-2 py-1 text-xs"
+              value={note}
+              onChange={(ev) => setNote(ev.target.value)}
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter" && note.trim()) void save();
+                if (ev.key === "Escape") setWriting(false);
+              }}
+            />
+            <Button size="sm" onClick={() => void save()} disabled={busy || !note.trim()}>
+              Save
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setWriting(false)}>
+              Cancel
+            </Button>
+          </div>
+        )}
+        {error && <div className="text-xs text-warn">{error}</div>}
+      </td>
+      <td className={cn("whitespace-nowrap py-1.5 text-right tabular-nums", e.notDebt && "line-through")}>{e.amount.text}</td>
+      <td className="whitespace-nowrap py-1.5 pl-3 text-right text-xs">
+        <Link
+          href={{ pathname: "/review/", query: { q: quarter, f: "all", v: "table", keys: e.keys.join(",") } }}
+          className="text-primary underline"
+          title="Open the transactions behind this entry, whatever quarter they're in"
+        >
+          Show {e.keys.length === 1 ? "row" : `${e.keys.length} rows`}
+        </Link>
+        {e.kind === "transfer" &&
+          (e.notDebt ? (
+            <button className="ml-3 text-muted-foreground underline hover:text-foreground" onClick={() => void undo()} disabled={busy}>
+              Undo
+            </button>
+          ) : (
+            !writing && (
+              <button className="ml-3 text-primary underline" onClick={() => setWriting(true)} title="This transfer didn't create a debt between the properties">
+                Not a debt
+              </button>
+            )
+          ))}
+      </td>
+    </tr>
   );
 }
 
@@ -248,29 +342,7 @@ export default function ReconcilePage() {
                   <table className="mt-2 w-full text-sm">
                     <tbody>
                       {p.entries.map((e, i) => (
-                        <tr key={i} className="border-t border-border">
-                          <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{e.date}</td>
-                          <td className="py-1.5 pr-3">
-                            <Badge>{kindLabel[e.kind] ?? e.kind}</Badge>
-                          </td>
-                          <td className="py-1.5 pr-3">
-                            <span className="font-medium">{propertyName(meta, e.owedBy)}</span> owes <span className="font-medium">{propertyName(meta, e.owedTo)}</span>
-                            <div className="text-xs text-muted-foreground">
-                              {e.note}
-                              {e.chargesFrom && ` · charges from ${e.chargesFrom === e.chargesTo ? e.chargesFrom : `${e.chargesFrom} to ${e.chargesTo}`}, paid ${e.date}`}
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap py-1.5 text-right tabular-nums">{e.amount.text}</td>
-                          <td className="whitespace-nowrap py-1.5 pl-3 text-right">
-                            <Link
-                              href={{ pathname: "/review/", query: { q: d.quarter, f: "all", v: "table", keys: e.keys.join(",") } }}
-                              className="text-xs text-primary underline"
-                              title="Open the transactions behind this entry, whatever quarter they're in"
-                            >
-                              Show {e.keys.length === 1 ? "row" : `${e.keys.length} rows`}
-                            </Link>
-                          </td>
-                        </tr>
+                        <EntryRow key={i} e={e} quarter={d.quarter} meta={meta} onChanged={load} />
                       ))}
                     </tbody>
                   </table>

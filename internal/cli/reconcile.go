@@ -42,11 +42,15 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rep := reconcile.Report(c.cfg, txns, q, time.Now())
 	explained, err := c.st.Explanations(ctx)
 	if err != nil {
 		return err
 	}
+	explainedKeys := map[string]bool{}
+	for k := range explained {
+		explainedKeys[k] = true
+	}
+	rep := reconcile.Report(c.cfg, txns, q, time.Now(), explainedKeys)
 	start, end := rep.Start, rep.End
 	label := func(id string) string { a, _ := c.cfg.Account(id); return a.SourceLabel }
 	line := func(t core.Transaction) string {
@@ -77,7 +81,11 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	for _, pr := range rep.Pairs {
 		fmt.Fprintf(stdout, "  %s / %s: opening %s, closing %s\n", pr.A, pr.B, reconcile.Owes(pr.A, pr.B, pr.Opening), reconcile.Owes(pr.A, pr.B, pr.Closing))
 		for _, e := range pr.Entries {
-			fmt.Fprintf(stdout, "    %s  %-10s %s owes %s %s  (%s)\n", e.Date.Format("01/02/2006"), e.Kind, e.OwedBy, e.OwedTo, e.Amount.SheetString(), e.Note)
+			nd := ""
+			if e.NotDebt {
+				nd = "  [not a debt: explained]"
+			}
+			fmt.Fprintf(stdout, "    %s  %-10s %s owes %s %s  (%s)%s\n", e.Date.Format("01/02/2006"), e.Kind, e.OwedBy, e.OwedTo, e.Amount.SheetString(), e.Note, nd)
 		}
 	}
 	if len(rep.Pairs) == 0 {
@@ -100,6 +108,7 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "\nnote: %d row(s) still need review; categories may change matching\n", len(open))
 	}
 	led := reconcile.DueToFrom(c.cfg, txns, end)
+	led.SetAside(explainedKeys)
 
 	// CSVs for the record.
 	if *outDir == "" {
@@ -112,7 +121,7 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	dw := csv.NewWriter(&due)
 	_ = dw.Write([]string{"date", "kind", "owed_by", "owed_to", "amount", "note"})
 	for _, e := range led.Entries {
-		if !e.Date.Before(start) {
+		if !e.Date.Before(start) && !e.NotDebt {
 			_ = dw.Write([]string{e.Date.Format(sheet.DateLayout), e.Kind, e.OwedBy, e.OwedTo, e.Amount.SheetString(), e.Note})
 		}
 	}

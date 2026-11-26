@@ -30,6 +30,10 @@ type Entry struct {
 	// Card shares: the dates of the charges the payment covered (the entry
 	// itself is dated on the payment).
 	ChargesFrom, ChargesTo time.Time
+	// NotDebt: the owner marked this transfer as not a debt between the
+	// properties (e.g. a reused account swept of a sold property's cash).
+	// It stays listed but counts toward no balance.
+	NotDebt bool
 }
 
 // Unpaid is a property's share of a card still not paid as of a date.
@@ -54,7 +58,7 @@ type Ledger struct {
 func (l Ledger) Balance(a, b string, through time.Time) core.Money {
 	var n core.Money
 	for _, e := range l.Entries {
-		if e.Date.After(through) {
+		if e.NotDebt || e.Date.After(through) {
 			continue
 		}
 		switch {
@@ -65,6 +69,22 @@ func (l Ledger) Balance(a, b string, through time.Time) core.Money {
 		}
 	}
 	return n
+}
+
+// SetAside marks transfer entries whose rows the owner explained as not a
+// debt. Only transfers: card shares follow from payments and charges, and a
+// wrong one is fixed by fixing those rows.
+func (l *Ledger) SetAside(explained map[string]bool) {
+	for i, e := range l.Entries {
+		if e.Kind != KindTransfer {
+			continue
+		}
+		for _, k := range e.Keys {
+			if explained[k] {
+				l.Entries[i].NotDebt = true
+			}
+		}
+	}
 }
 
 // DueToFrom derives the cross-property ledger from categorized transactions
@@ -310,7 +330,7 @@ func compact[T any](s []T, keep func(T) bool) []T {
 // hasn't marked as explained: payments from a non-designated account,
 // unmatched payments, unpaired transfers, and stale unpaid card shares.
 func IssueCount(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time, explained map[string]bool) int {
-	return Report(cfg, txns, q, now).OpenCount(explained)
+	return Report(cfg, txns, q, now, explained).OpenCount(explained)
 }
 
 // OpenCount counts the report's items not marked as explained (by
@@ -364,7 +384,8 @@ type QuarterReport struct {
 // Report builds the quarter's reconciliation. Payments are matched over all
 // data (they cross quarter ends); lists keep the quarter's rows. Unpaid card
 // shares are aged as of the quarter's end, or as of now while it's running.
-func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time) QuarterReport {
+// Transfers between properties whose rows are explained are not debts.
+func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now time.Time, explained map[string]bool) QuarterReport {
 	start := time.Date(q.Year, time.Month(q.Q*3-2), 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 3, -1)
 	r := QuarterReport{Start: start, End: end}
@@ -394,6 +415,7 @@ func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now tim
 	}
 	r.UnmatchedCard, r.UnmatchedChecking = keep(p.UnmatchedCard), keep(p.UnmatchedChecking)
 	led := DueToFrom(cfg, txns, end)
+	led.SetAside(explained)
 	r.Unpaid = led.Unpaid
 	ref := end
 	if today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC); today.Before(end) {
@@ -419,6 +441,9 @@ func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now tim
 					signed = -e.Amount
 				default:
 					continue
+				}
+				if e.NotDebt {
+					signed = 0
 				}
 				if e.Date.Before(start) {
 					eq, _ := core.QuarterOf(e.Date.Format(core.PeriodLayout))

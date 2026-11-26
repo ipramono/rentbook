@@ -91,6 +91,46 @@ func TestTransfers(t *testing.T) {
 	}
 }
 
+// TestTransferNotDebt: an explained transfer between properties stays listed
+// but counts toward no balance, in its own quarter or carried into the next.
+// Explaining an unrelated row changes nothing.
+func TestTransferNotDebt(t *testing.T) {
+	txns := []core.Transaction{
+		tr("o1", "fk-checking", "FK", d(2, 9), -40000, core.Transfer),
+		tr("i1", "sp-checking", "SP", d(2, 9), 40000, core.Transfer),
+		tr("o2", "ww-checking", "WW", d(2, 20), -7000, core.Transfer),
+		tr("i2", "sp-checking", "SP", d(2, 21), 7000, core.Transfer),
+	}
+	q1 := core.Quarter{Year: 2026, Q: 1}
+	for _, ex := range []map[string]bool{{"o1": true}, {"i1": true}} {
+		r := Report(cfg(t), txns, q1, d(11, 23), ex)
+		var fk, ww *Pair
+		for i, p := range r.Pairs {
+			switch p.A + p.B {
+			case "SPFK", "FKSP":
+				fk = &r.Pairs[i]
+			case "SPWW", "WWSP":
+				ww = &r.Pairs[i]
+			}
+		}
+		if fk == nil || fk.Closing != 0 || fk.New != 0 || len(fk.Entries) != 1 || !fk.Entries[0].NotDebt {
+			t.Errorf("%v: SP/FK should be settled with the transfer listed as not a debt: %+v", ex, fk)
+		}
+		if ww == nil || ww.Closing == 0 || ww.Entries[0].NotDebt {
+			t.Errorf("%v: SP/WW transfer is still a debt: %+v", ex, ww)
+		}
+	}
+	q2 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 2}, d(11, 23), map[string]bool{"o1": true})
+	for _, p := range q2.Pairs {
+		if (p.A == "FK" || p.B == "FK") && (p.Opening != 0 || len(p.Earlier) != 0) {
+			t.Errorf("nothing carries into Q2 for FK: %+v", p)
+		}
+	}
+	if r := Report(cfg(t), txns, q1, d(11, 23), map[string]bool{"zz": true}); r.Pairs[0].Closing == 0 && r.Pairs[1].Closing == 0 {
+		t.Errorf("unrelated explanation changed balances: %+v", r.Pairs)
+	}
+}
+
 // TestReportCarriedNewAndAging: a pair's opening balance is broken down by the
 // quarter its entries came from, this quarter's entries are summed as New, a
 // card share carries the dates of the charges it covered, and unpaid shares
@@ -106,7 +146,7 @@ func TestReportCarriedNewAndAging(t *testing.T) {
 	for i := range txns {
 		txns[i].Period = txns[i].Date.Format(core.PeriodLayout)
 	}
-	q3 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 3}, d(11, 23))
+	q3 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 3}, d(11, 23), nil)
 	var sw *Pair
 	for i, p := range q3.Pairs {
 		if (p.A == "SP" && p.B == "WW") || (p.A == "WW" && p.B == "SP") {
@@ -126,7 +166,7 @@ func TestReportCarriedNewAndAging(t *testing.T) {
 	if sw.New != sign*5000 || sw.Closing != sw.Opening+sw.New {
 		t.Errorf("new %v, opening %v, closing %v", sw.New, sw.Opening, sw.Closing)
 	}
-	q2 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 2}, d(11, 23))
+	q2 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 2}, d(11, 23), nil)
 	found := false
 	for _, p := range q2.Pairs {
 		for _, e := range p.Entries {
@@ -142,10 +182,10 @@ func TestReportCarriedNewAndAging(t *testing.T) {
 		t.Error("expected a card share in Q2")
 	}
 	// 10/30 charge: 24 days old on 11/23, so not stale while Q4 runs; stale once Q4 is over.
-	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, d(11, 23)); len(q4.Unpaid) != 1 || q4.Unpaid[0].Stale {
+	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, d(11, 23), nil); len(q4.Unpaid) != 1 || q4.Unpaid[0].Stale {
 		t.Errorf("running quarter ages as of today: %+v", q4.Unpaid)
 	}
-	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)); len(q4.Unpaid) != 1 || !q4.Unpaid[0].Stale {
+	if q4 := Report(cfg(t), txns, core.Quarter{Year: 2026, Q: 4}, time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC), nil); len(q4.Unpaid) != 1 || !q4.Unpaid[0].Stale {
 		t.Errorf("a finished quarter ages as of its end: %+v", q4.Unpaid)
 	}
 }

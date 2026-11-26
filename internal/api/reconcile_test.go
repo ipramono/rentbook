@@ -131,3 +131,52 @@ func TestExplainReconcileItem(t *testing.T) {
 		t.Errorf("undo: open %d, want %d", got, before)
 	}
 }
+
+// TestTransferNotDebt: explaining a row of a transfer between properties
+// marks the entry not a debt (note shown) and settles the pair; undo restores it.
+func TestTransferNotDebt(t *testing.T) {
+	s := newTestServer(t)
+	var key string
+	var before string
+	for _, p := range reconOf(t, s, "2026Q1").Pairs {
+		for _, e := range p.Entries {
+			if e.Kind == "transfer" && key == "" {
+				key, before = e.Keys[0], p.A+p.B
+			}
+		}
+	}
+	if key == "" {
+		t.Fatal("fixtures should have a transfer between properties in Q1")
+	}
+	if w := post(t, s, "POST", "/api/reconcile/explain", explainReq{Key: key, Note: "sold property's cash, not a debt"}); w.Code != 200 {
+		t.Fatalf("explain: %d %s", w.Code, w.Body.String())
+	}
+	found := false
+	for _, p := range reconOf(t, s, "2026Q1").Pairs {
+		if p.A+p.B != before {
+			continue
+		}
+		for _, e := range p.Entries {
+			if e.Kind == "transfer" && e.Keys[0] == key {
+				found = true
+				if e.NotDebt == nil || e.NotDebt.Note == "" {
+					t.Errorf("entry should be marked not a debt: %+v", e)
+				}
+			}
+		}
+		if !p.Settled {
+			t.Errorf("pair should settle once its only transfer is not a debt: %+v", p)
+		}
+	}
+	if !found {
+		t.Error("the not-a-debt transfer should still be listed")
+	}
+	if w := post(t, s, "DELETE", "/api/reconcile/explain/"+key, nil); w.Code != 200 {
+		t.Fatalf("undo: %d", w.Code)
+	}
+	for _, p := range reconOf(t, s, "2026Q1").Pairs {
+		if p.A+p.B == before && p.Settled {
+			t.Error("undo should restore the debt")
+		}
+	}
+}

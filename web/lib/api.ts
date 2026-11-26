@@ -159,7 +159,7 @@ export type ExportData = {
 };
 
 export type RecRow = { key: string; quarter: string; explained?: { note: string; at: string }; date: string; account: string; amount: Money; description: string };
-export type RecEntry = { date: string; chargesFrom?: string; chargesTo?: string; kind: "paid_for" | "card_share" | "transfer"; owedBy: string; owedTo: string; amount: Money; note: string; keys: string[] };
+export type RecEntry = { date: string; chargesFrom?: string; chargesTo?: string; kind: "paid_for" | "card_share" | "transfer"; owedBy: string; owedTo: string; amount: Money; note: string; keys: string[]; notDebt?: { note: string; at: string } };
 export type RecPair = { a: string; b: string; opening: string; closing: string; settled: boolean; carried: string; new: string; earlier: { quarter: string; text: string }[]; entries: RecEntry[] };
 export type Reconcile = {
   quarter: string;
