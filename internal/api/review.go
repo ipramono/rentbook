@@ -99,6 +99,20 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 	}
 	prop, reason := qp.Get("property"), qp.Get("reason")
 	inQ := report.InQuarter(txns, q)
+	// keys=a,b,... shows just those rows, whatever quarter they're booked in
+	// (Reconcile's "Show rows": a card share's charges may predate its payment).
+	if ks := qp.Get("keys"); ks != "" {
+		want := map[string]bool{}
+		for _, k := range strings.Split(ks, ",") {
+			want[k] = true
+		}
+		inQ = inQ[:0:0]
+		for _, t := range txns {
+			if want[t.Key] {
+				inQ = append(inQ, t)
+			}
+		}
+	}
 	sort.SliceStable(inQ, func(i, j int) bool {
 		if !inQ[i].Date.Equal(inQ[j].Date) {
 			return inQ[i].Date.Before(inQ[j].Date)

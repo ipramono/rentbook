@@ -688,7 +688,7 @@ CI to pass, with no direct pushes.
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
 | Session summary (2026-11-23) | On screen + "Copy as text": decisions, rules added, open flags, totals changed; since server start, in memory only. |
-| Reconcile screen (2026-11-23) | View only, plus per item "Open in Review" and "Mark as explained" (note, undoable, still shown). No manual "record settlement": debts are settled with real transfers between checking accounts. |
+| Reconcile screen (2026-11-23) | View only, plus per item "Open in Review" and "Mark as explained" (note, undoable, still shown). Who-owes-whom entries link to the rows behind them in any quarter (2026-11-26). No manual "record settlement": debts are settled with real transfers between checking accounts. |
 | Export & close (2026-11-23) | Copy the row block only per property tab (paste at B5), no totals block. Closing locks the quarter's rows (no edits; rules don't change them); "Reopen quarter" unlocks and is recorded. |
 | Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
 | Ask Claude at no per-use cost (2026-11-22) | Default is "Copy for Claude": paste the redacted text into the Claude app (subscription); paste the answer back to apply it. The API Send stays optional. |
@@ -856,7 +856,10 @@ web/                   Next.js + TypeScript, static export (output: "export"),
    whom, unpaid card shares: everything since books start) or **this quarter only** (the check
    lists). Each pair shows **carried from earlier** (broken down by the quarter the entries are
    dated in), **new this quarter**, and the balance; a card share shows the dates of the
-   charges it covered as well as the payment date. While a quarter is still running, unpaid
+   charges it covered as well as the payment date. Each entry has **Show rows** (2026-11-26):
+   Transactions lists exactly the rows behind it (the payment and the charges it covered, or
+   both sides of a transfer), whatever quarter they're booked in, since a card share's charges
+   can be a quarter earlier than its payment. While a quarter is still running, unpaid
    card shares are aged as of **today** (not the quarter's end).
 5. **Export & close:** per property, **"Copy <code> rows"** puts the **row block only** on the
    clipboard (owner decision 2026-11-23): tab-separated, columns B..H in the sheet's formats, no

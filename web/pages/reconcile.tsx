@@ -261,6 +261,15 @@ export default function ReconcilePage() {
                             </div>
                           </td>
                           <td className="whitespace-nowrap py-1.5 text-right tabular-nums">{e.amount.text}</td>
+                          <td className="whitespace-nowrap py-1.5 pl-3 text-right">
+                            <Link
+                              href={{ pathname: "/review/", query: { q: d.quarter, f: "all", v: "table", keys: e.keys.join(",") } }}
+                              className="text-xs text-primary underline"
+                              title="Open the transactions behind this entry, whatever quarter they're in"
+                            >
+                              Show {e.keys.length === 1 ? "row" : `${e.keys.length} rows`}
+                            </Link>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

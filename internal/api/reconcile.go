@@ -46,6 +46,7 @@ type entryJSON struct {
 	OwedTo      string    `json:"owedTo"`
 	Amount      moneyJSON `json:"amount"`
 	Note        string    `json:"note"`
+	Keys        []string  `json:"keys"` // the rows behind the entry ("Show rows")
 }
 
 type pairJSON struct {
@@ -176,7 +177,7 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 			pj.Earlier = append(pj.Earlier, originJSON{Quarter: q, Text: owes(p.Earlier[q])})
 		}
 		for _, e := range p.Entries {
-			ej := entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: nameNote(e.Note)}
+			ej := entryJSON{Date: e.Date.Format(sheet.DateLayout), Kind: e.Kind, OwedBy: e.OwedBy, OwedTo: e.OwedTo, Amount: money(e.Amount), Note: nameNote(e.Note), Keys: e.Keys}
 			if !e.ChargesFrom.IsZero() {
 				ej.ChargesFrom, ej.ChargesTo = e.ChargesFrom.Format(sheet.DateLayout), e.ChargesTo.Format(sheet.DateLayout)
 			}

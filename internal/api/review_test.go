@@ -166,3 +166,18 @@ func TestFlags(t *testing.T) {
 		t.Errorf("flag unknown key: %d", w.Code)
 	}
 }
+
+// TestReviewByKeys: keys= lists exactly those rows, even from other quarters
+// (Reconcile links a Q2 card share to the Q1 charges behind it).
+func TestReviewByKeys(t *testing.T) {
+	s := newTestServer(t)
+	q1, q2 := review(t, s, "quarter=2026Q1&filter=all"), review(t, s, "quarter=2026Q2&filter=all")
+	a, b := q1.Cards[0].Key, q2.Cards[0].Key
+	rv := review(t, s, "quarter=2026Q2&filter=all&keys="+a+","+b)
+	if len(rv.Cards) != 2 || rv.Cards[0].Key != a || rv.Cards[1].Key != b {
+		t.Fatalf("keys filter = %+v", rv.Cards)
+	}
+	if rv := review(t, s, "quarter=2026Q2&filter=all&keys=nope"); len(rv.Cards) != 0 {
+		t.Errorf("unknown key = %d cards", len(rv.Cards))
+	}
+}

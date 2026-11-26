@@ -33,6 +33,9 @@ func TestReconcileView(t *testing.T) {
 				t.Errorf("closing %q should use property names", p.Closing)
 			}
 			for _, e := range p.Entries {
+				if len(e.Keys) == 0 {
+					t.Errorf("entry %+v has no rows to show", e)
+				}
 				for _, code := range []string{"SP", "WW", "FK"} {
 					if regexp.MustCompile(`\b` + code + `\b`).MatchString(e.Note) {
 						t.Errorf("entry note %q should use property names", e.Note)

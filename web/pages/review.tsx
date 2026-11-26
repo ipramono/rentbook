@@ -50,6 +50,7 @@ export default function ReviewPage() {
   params.set("filter", filter);
   if (q.property) params.set("property", q.property as string);
   if (q.reason) params.set("reason", q.reason as string);
+  if (q.keys) params.set("keys", q.keys as string);
   const query = params.toString();
 
   React.useEffect(() => {
@@ -244,6 +245,11 @@ export default function ReviewPage() {
         <span className="ml-auto">
           <ContextButton />
         </span>
+        {q.keys && (
+          <Link href={{ query: { q: quarter, f: "all" } }} className="text-sm text-primary underline">
+            showing the {list?.cards.length ?? ""} rows behind a Reconcile entry (any quarter) · show all
+          </Link>
+        )}
         {(q.property || q.reason) && (
           <Link href={{ query: { q: quarter, f: filter } }} className="text-sm text-primary underline">
             clear filter: {[q.property && (meta?.properties.find((p) => p.code === q.property)?.name ?? q.property), q.reason && reasonLabel[q.reason as string]].filter(Boolean).join(", ")}
