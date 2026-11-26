@@ -164,6 +164,7 @@ export type Reconcile = {
   asOf: string;
   running: boolean;
   matched: number;
+  reversed: number;
   open: number;
   needsReview: number;
   staleDays: number;

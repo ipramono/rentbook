@@ -58,6 +58,9 @@ func runReconcile(args []string, stdout, stderr io.Writer) error {
 	}
 	nonDesignated := rep.NonDesignated
 	fmt.Fprintf(stdout, "%s card payments: %d matched to a checking payment\n", q, rep.Matched)
+	if rep.Reversed > 0 {
+		fmt.Fprintf(stdout, "%s payments cancelled or returned (set aside, net zero): %d\n", q, rep.Reversed)
+	}
 	section := func(title string, ts []core.Transaction) {
 		fmt.Fprintf(stdout, "\n%s: %d\n", title, len(ts))
 		for _, t := range ts {

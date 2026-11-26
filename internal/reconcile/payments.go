@@ -26,6 +26,14 @@ type Payments struct {
 	Matches           []Match
 	UnmatchedCard     []core.Transaction // card payments no checking payment explains
 	UnmatchedChecking []core.Transaction // checking "Payment" rows no card payment explains
+	Reversals         []Reversal         // payments undone on the same account; neither side is matched
+}
+
+// Reversal is a payment and the row that undid it: same account, opposite
+// sign, same amount, dated the same day or up to MaxPaymentDays later (a bank
+// "Cancelled" or returned payment). Together they net to zero.
+type Reversal struct {
+	Payment, Reversal core.Transaction
 }
 
 // NonDesignated returns matches paid from an account not configured to pay that card.
@@ -70,11 +78,16 @@ func MatchPayments(cfg *config.Config, txns []core.Transaction) Payments {
 			payers[a.ID][chk] = true
 		}
 	}
-	var cards, checks []core.Transaction
+	var p Payments
+	var pays []core.Transaction
 	for _, t := range txns {
-		if t.Category != core.Payment {
-			continue
+		if t.Category == core.Payment {
+			pays = append(pays, t)
 		}
+	}
+	p.Reversals, pays = reversals(acctType, pays)
+	var cards, checks []core.Transaction
+	for _, t := range pays {
 		switch {
 		case acctType[t.AccountID] == "card" && t.Amount > 0:
 			cards = append(cards, t)
@@ -112,7 +125,6 @@ func MatchPayments(cfg *config.Config, txns []core.Transaction) Payments {
 		return checks[a.ki].Key < checks[b.ki].Key
 	})
 	usedC, usedK := make([]bool, len(cards)), make([]bool, len(checks))
-	var p Payments
 	for _, c := range cands {
 		if usedC[c.ci] || usedK[c.ki] {
 			continue
@@ -132,4 +144,63 @@ func MatchPayments(cfg *config.Config, txns []core.Transaction) Payments {
 	}
 	sort.Slice(p.Matches, func(i, j int) bool { return p.Matches[i].Card.Date.Before(p.Matches[j].Card.Date) })
 	return p
+}
+
+// reversals pairs each payment with the row that undid it and returns the
+// pairs and the payments left over. On a card the payment is money in and its
+// reversal money out; on checking it is the other way round. Each row pairs
+// at most once, closest date first, so a payment made again after a
+// cancellation still matches its card side.
+func reversals(acctType map[string]string, pays []core.Transaction) ([]Reversal, []core.Transaction) {
+	isPayment := func(t core.Transaction) bool {
+		switch acctType[t.AccountID] {
+		case "card":
+			return t.Amount > 0
+		case "checking":
+			return t.Amount < 0
+		}
+		return false
+	}
+	type cand struct{ pi, ri, days int }
+	var cands []cand
+	for pi, a := range pays {
+		if !isPayment(a) {
+			continue
+		}
+		for ri, b := range pays {
+			if b.AccountID != a.AccountID || b.Amount != -a.Amount || b.Date.Before(a.Date) {
+				continue
+			}
+			if d := days(b.Date, a.Date); d <= MaxPaymentDays {
+				cands = append(cands, cand{pi, ri, d})
+			}
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		a, b := cands[i], cands[j]
+		if a.days != b.days {
+			return a.days < b.days
+		}
+		if pays[a.pi].Key != pays[b.pi].Key {
+			return pays[a.pi].Key < pays[b.pi].Key
+		}
+		return pays[a.ri].Key < pays[b.ri].Key
+	})
+	used := make([]bool, len(pays))
+	var out []Reversal
+	for _, c := range cands {
+		if used[c.pi] || used[c.ri] {
+			continue
+		}
+		used[c.pi], used[c.ri] = true, true
+		out = append(out, Reversal{Payment: pays[c.pi], Reversal: pays[c.ri]})
+	}
+	var left []core.Transaction
+	for i, t := range pays {
+		if !used[i] {
+			left = append(left, t)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Payment.Date.Before(out[j].Payment.Date) })
+	return out, left
 }

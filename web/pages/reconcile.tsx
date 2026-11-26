@@ -183,6 +183,11 @@ export default function ReconcilePage() {
               <CardTitle>Card payments matched</CardTitle>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{d.matched}</p>
               <p className="text-xs text-muted-foreground">card-side payments paired with the checking payment that funded them</p>
+              {d.reversed > 0 && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {d.reversed} cancelled or returned payment{d.reversed === 1 ? "" : "s"} set aside (each nets to zero with its reversal)
+                </p>
+              )}
             </Card>
             <Card>
               <CardTitle>Who owes whom {d.running ? "now" : "at quarter end"}</CardTitle>

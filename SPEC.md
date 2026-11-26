@@ -368,6 +368,13 @@ checking account allowed to pay that card (`payers`). Matching is one-to-one, ne
 first. The result is a list of unmatched rows on either side, and of payments made from an
 account that isn't a designated payer (which also feeds §6.2).
 
+**Cancelled or returned payments**: before matching, a `Payment` row and a later (or
+same-day, up to the same ±5 days) `Payment` row on the **same account** with the opposite
+sign and the same amount are paired as a reversal (for example a checking payment and the
+bank's "Cancelled" row). Both are set aside: they net to zero, and neither is reported as
+unmatched. Nearest date pairs first, so a payment made again after a cancellation still
+matches its card side. Reconcile shows how many were set aside.
+
 **Transfers**: `Transfer` rows between two configured accounts are paired the same way.
 Unpaired transfers are flagged.
 

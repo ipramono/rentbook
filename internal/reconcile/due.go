@@ -352,6 +352,7 @@ type Pair struct {
 type QuarterReport struct {
 	Start, End        time.Time
 	Matched           int
+	Reversed          int // payments cancelled or returned on the same account, set aside
 	NonDesignated     []Match
 	UnmatchedCard     []core.Transaction
 	UnmatchedChecking []core.Transaction
@@ -384,6 +385,11 @@ func Report(cfg *config.Config, txns []core.Transaction, q core.Quarter, now tim
 			if !m.Designated {
 				r.NonDesignated = append(r.NonDesignated, m)
 			}
+		}
+	}
+	for _, rv := range p.Reversals {
+		if inQ(rv.Payment) {
+			r.Reversed++
 		}
 	}
 	r.UnmatchedCard, r.UnmatchedChecking = keep(p.UnmatchedCard), keep(p.UnmatchedChecking)
