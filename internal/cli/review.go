@@ -19,7 +19,7 @@ import (
 )
 
 // reviewCategories are the categories the owner can pick (Due To/From is derived, never picked).
-var reviewCategories = append(append([]core.Category{}, core.PnLCategories...), core.Payment, core.Transfer)
+var reviewCategories = core.Pickable()
 
 func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("review", flag.ContinueOnError)
@@ -204,7 +204,7 @@ func orNone(s string) string {
 // accepted ones to the rules file. It returns how many rules were added.
 func offerRules(ctx context.Context, c *common, t core.Transaction, d core.Decision, ownerCat, ownerProp bool,
 	all []core.Transaction, rulesPath string, ask func(string) (string, bool), stdout io.Writer) (int, error) {
-	in := rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
+	in := rules.InputOf(t)
 	var props []rules.Proposal
 	if ownerCat && c.rules.Category(in).Category != d.Category {
 		props = append(props, rules.ProposeCategory(c.rules, in, d.Category))
@@ -221,7 +221,7 @@ func offerRules(ctx context.Context, c *common, t core.Transaction, d core.Decis
 	}
 	for _, x := range all {
 		if x.Key != t.Key {
-			inputs = append(inputs, rules.Input{AccountID: x.AccountID, Amount: x.Amount, DescNorm: x.DescriptionNorm})
+			inputs = append(inputs, rules.InputOf(x))
 		}
 	}
 	added := 0

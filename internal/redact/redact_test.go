@@ -68,3 +68,27 @@ func TestDenyList(t *testing.T) {
 		t.Errorf("deny-list should catch %q", out)
 	}
 }
+
+func TestBillPayAndIndIDRedaction(t *testing.T) {
+	for in, want := range map[string]string{
+		"Online Payment 30920156 To Jane Roe 10/27":            "ONLINE PAYMENT <NUM> TO <PERSON> 10/27",
+		"Online Payment 30920156 To Alarm Safety, Inc 09/12":   "ONLINE PAYMENT <NUM> TO ALARM SAFETY, INC 09/12",
+		"Online Payment 1 To Pat Example":                      "ONLINE PAYMENT 1 TO <PERSON>",
+		"ORIG CO NAME:X IND ID:R123 SOME OWNER LLC IND NAME:Y": "ORIG CO NAME:X IND ID:<ID> IND NAME:<NAME>",
+	} {
+		if got := Description(core.NormalizeDescription(in)); got != want {
+			t.Errorf("Description(%q)\n got  %q\n want %q", in, got, want)
+		}
+	}
+}
+
+func TestMask(t *testing.T) {
+	d, _ := ParseDenyList(strings.NewReader("Zanzibar Fakename\nAcme Holdings\n"))
+	got := d.Mask("ZELLE PAYMENT FROM ZANZIBAR  FAKENAME LLC and acme holdings too")
+	if got != "ZELLE PAYMENT FROM <PRIVATE> LLC and <PRIVATE> too" {
+		t.Errorf("Mask = %q", got)
+	}
+	if _, hit := d.Hit(got); hit {
+		t.Error("masked text must pass the guard")
+	}
+}

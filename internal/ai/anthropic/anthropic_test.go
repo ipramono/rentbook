@@ -102,3 +102,35 @@ func TestSuggestRefusalAndBadJSON(t *testing.T) {
 		t.Errorf("bad JSON: err = %v", err)
 	}
 }
+
+func TestAsk(t *testing.T) {
+	var body map[string]any
+	var hdr http.Header
+	srv := server(t, "end_turn", `{"reply":"Likely a refund of a tenant's deposit.","category":"Security Deposit","property":"WW","confidence":1.7}`, &body, &hdr)
+	defer srv.Close()
+	c := New("claude-opus-5-5", true, option.WithBaseURL(srv.URL), option.WithAPIKey("k"), option.WithMaxRetries(0))
+	r := ai.AskRequest{Transaction: req, CurrentProperty: "WW", ChosenBy: "nothing yet", Properties: []string{"SP", "WW", "FK (only partly kept in these books; a property manager keeps the rest)"},
+		Conversation: []ai.Turn{{Role: "owner", Text: "hi"}, {Role: "claude", Text: "hello"}}, Question: "Deposit refund?"}
+	got, err := c.Ask(context.Background(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Category != "Security Deposit" || got.Property != "WW" || got.Confidence != 1 {
+		t.Errorf("reply = %+v (confidence should clamp to 1)", got)
+	}
+	msgs, _ := body["messages"].([]any)
+	if len(msgs) != 1 {
+		t.Fatalf("each question must be one self-contained user message, got %d messages", len(msgs))
+	}
+	oc, _ := body["output_config"].(map[string]any)
+	if oc["effort"] != "medium" {
+		t.Errorf("effort = %v", oc["effort"])
+	}
+	format, _ := oc["format"].(map[string]any)
+	schema, _ := format["schema"].(map[string]any)
+	propsSchema, _ := schema["properties"].(map[string]any)
+	propEnum := propsSchema["property"].(map[string]any)["enum"].([]any)
+	if len(propEnum) != 4 || propEnum[0] != "" || propEnum[3] != "FK" {
+		t.Errorf("property enum = %v (empty allowed, codes only)", propEnum)
+	}
+}

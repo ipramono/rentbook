@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ipramono/rentbook/internal/config"
+	"github.com/ipramono/rentbook/internal/denyfiles"
 	"github.com/ipramono/rentbook/internal/importer"
 	"github.com/ipramono/rentbook/internal/store/sqlite"
 )
@@ -63,8 +64,12 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 			failed++
 			continue
 		}
-		fmt.Fprintf(stdout, "%s -> %s: %d read, %d new, %d already present\n",
-			rep.File, rep.AccountID, rep.Stats.Read, rep.Stats.New, rep.Stats.Present)
+		fmt.Fprintf(stdout, "%s -> %s: %d read, %d new, %d already present",
+			rep.File, rep.AccountID, rep.Stats.Read+rep.Skipped, rep.Stats.New, rep.Stats.Present)
+		if rep.Skipped > 0 {
+			fmt.Fprintf(stdout, ", %d before the books start (skipped)", rep.Skipped)
+		}
+		fmt.Fprintln(stdout)
 		for _, w := range rep.Warnings {
 			fmt.Fprintln(stdout, "  warning:", w)
 		}
@@ -74,7 +79,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		if info, err := os.Stat(*denyDir); err == nil && info.IsDir() {
-			added, total, err := updateAutoDenylist(ctx, cfg, st, *denyDir)
+			added, total, err := denyfiles.RefreshAuto(ctx, cfg, st, *denyDir)
 			if err != nil {
 				return err
 			}

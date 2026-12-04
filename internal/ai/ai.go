@@ -44,10 +44,10 @@ type Suggester interface {
 // Categories are the answers a Suggester may give (Due To/From is derived, never suggested).
 func Categories() []string {
 	var out []string
-	for _, c := range core.PnLCategories {
+	for _, c := range core.Pickable() {
 		out = append(out, string(c))
 	}
-	return append(out, string(core.Payment), string(core.Transfer))
+	return out
 }
 
 // AmountBucket coarsens an amount so the exact figure is never sent.
@@ -85,11 +85,13 @@ func BuildRequest(cfg *config.Config, t core.Transaction) Request {
 
 // Marshal encodes a request as the exact JSON a Suggester sends, without
 // HTML escaping (so placeholders read as <PERSON>, not \u003cPERSON\u003e).
-func Marshal(r Request) (string, error) {
+func Marshal(r Request) (string, error) { return marshal(r) }
+
+func marshal(v any) (string, error) {
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(r); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return "", err
 	}
 	return strings.TrimSuffix(b.String(), "\n"), nil
@@ -156,6 +158,7 @@ func Run(ctx context.Context, cfg *config.Config, st store.Store, s Suggester, d
 			continue
 		}
 		req := BuildRequest(cfg, t)
+		req.Description = deny.Mask(req.Description) // bank-derived: mask deny-listed terms
 		payload, err := Marshal(req)
 		if err != nil {
 			return r, err

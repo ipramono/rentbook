@@ -22,6 +22,7 @@ type Transaction struct {
 	DescriptionNorm string    // upper-cased, whitespace collapsed
 	BankType        string    // the export's Type column, if any
 	CheckNo         string
+	CardMember      string // alias of the card member from config card_members; never the name
 	Balance         *Money // running balance, checking exports only
 	SourceFile      string // base name of the file it was first imported from
 	SourceLine      int    // 1-based line in that file (header is line 1)
@@ -44,6 +45,21 @@ const (
 	ReasonPropertyAmbiguous = "property_ambiguous"
 	ReasonAILowConfidence   = "ai_low_confidence"
 )
+
+// Flag marks a transaction to discuss with partners (SPEC.md §17.4).
+// Explanation marks a reconciliation item as known and correct: the other
+// side is outside the imported accounts (SPEC.md §17.4 item 4).
+type Explanation struct {
+	Key  string
+	Note string
+	At   time.Time
+}
+
+type Flag struct {
+	Key       string
+	Question  string
+	CreatedAt time.Time
+}
 
 // Suggestion is an AI category suggestion for one transaction, kept so the
 // pipeline can re-run without calling the API again (SPEC.md §5.4).

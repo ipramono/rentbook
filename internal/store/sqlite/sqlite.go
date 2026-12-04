@@ -119,12 +119,18 @@ func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Tra
 		return st, err
 	}
 	ins, err := tx.PrepareContext(ctx, `INSERT INTO transactions
-		(key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, balance_cents, source_file, source_line, batch_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING`)
+		(key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, card_member, balance_cents, source_file, source_line, batch_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING`)
 	if err != nil {
 		return st, err
 	}
 	defer func() { _ = ins.Close() }()
+	// A re-import fills in the card member of rows stored before it was read.
+	fill, err := tx.PrepareContext(ctx, `UPDATE transactions SET card_member = ? WHERE key = ? AND card_member = ''`)
+	if err != nil {
+		return st, err
+	}
+	defer func() { _ = fill.Close() }()
 	for _, t := range txns {
 		if t.Key == "" {
 			return st, errors.New("sqlite: transaction without key")
@@ -134,14 +140,19 @@ func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Tra
 			bal = int64(*t.Balance)
 		}
 		r, err := ins.ExecContext(ctx, t.Key, t.AccountID, t.Date.Format(core.DateLayout), int64(t.Amount),
-			t.DescriptionRaw, t.DescriptionNorm, t.BankType, t.CheckNo, bal, t.SourceFile, t.SourceLine, batchID)
+			t.DescriptionRaw, t.DescriptionNorm, t.BankType, t.CheckNo, t.CardMember, bal, t.SourceFile, t.SourceLine, batchID)
 		if err != nil {
 			return st, err
 		}
 		if n, _ := r.RowsAffected(); n == 1 {
 			st.New++
-		} else {
-			st.Present++
+			continue
+		}
+		st.Present++
+		if t.CardMember != "" {
+			if _, err := fill.ExecContext(ctx, t.CardMember, t.Key); err != nil {
+				return st, err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE import_batches SET rows_new = ? WHERE id = ?`, st.New, batchID); err != nil {
@@ -152,7 +163,7 @@ func (s *Store) Import(ctx context.Context, b store.ImportBatch, txns []core.Tra
 
 // Transactions implements store.Store.
 func (s *Store) Transactions(ctx context.Context, f store.Filter) ([]core.Transaction, error) {
-	q := `SELECT key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, balance_cents, source_file, source_line,
+	q := `SELECT key, account_id, date, amount_cents, description_raw, description_norm, bank_type, check_no, card_member, balance_cents, source_file, source_line,
 		property, category, period, property_source, category_source, detail, review_reasons, note
 		FROM transactions WHERE 1=1`
 	var args []any
@@ -182,7 +193,7 @@ func (s *Store) Transactions(ctx context.Context, f store.Filter) ([]core.Transa
 		var bal sql.NullInt64
 		var category, reasons string
 		if err := rows.Scan(&t.Key, &t.AccountID, &date, &amount, &t.DescriptionRaw, &t.DescriptionNorm,
-			&t.BankType, &t.CheckNo, &bal, &t.SourceFile, &t.SourceLine,
+			&t.BankType, &t.CheckNo, &t.CardMember, &bal, &t.SourceFile, &t.SourceLine,
 			&t.Property, &category, &t.Period, &t.PropertySource, &t.CategorySource, &t.Detail, &reasons, &t.Note); err != nil {
 			return nil, err
 		}
@@ -305,6 +316,109 @@ func (s *Store) Suggestions(ctx context.Context) (map[string]core.Suggestion, er
 	return out, rows.Err()
 }
 
+// SetFlag implements store.Store.
+func (s *Store) SetFlag(ctx context.Context, f core.Flag) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO flags (key, question, created_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET question = excluded.question, created_at = excluded.created_at`,
+		f.Key, f.Question, f.CreatedAt.UTC().Format(time.RFC3339))
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		return fmt.Errorf("sqlite: unknown transaction %s", f.Key)
+	}
+	return err
+}
+
+// SetExplanation implements store.Store.
+func (s *Store) SetExplanation(ctx context.Context, e core.Explanation) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO explanations (key, note, explained_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET note = excluded.note, explained_at = excluded.explained_at`,
+		e.Key, e.Note, e.At.UTC().Format(time.RFC3339))
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		return fmt.Errorf("sqlite: unknown transaction %s", e.Key)
+	}
+	return err
+}
+
+// ClearExplanation implements store.Store.
+func (s *Store) ClearExplanation(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM explanations WHERE key = ?`, key)
+	return err
+}
+
+// Explanations implements store.Store.
+func (s *Store) Explanations(ctx context.Context) (map[string]core.Explanation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, note, explained_at FROM explanations`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]core.Explanation{}
+	for rows.Next() {
+		var e core.Explanation
+		var at string
+		if err := rows.Scan(&e.Key, &e.Note, &at); err != nil {
+			return nil, err
+		}
+		if e.At, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, fmt.Errorf("sqlite: bad explained_at %q", at)
+		}
+		out[e.Key] = e
+	}
+	return out, rows.Err()
+}
+
+// ClearFlag implements store.Store.
+func (s *Store) ClearFlag(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM flags WHERE key = ?`, key)
+	return err
+}
+
+// Flags implements store.Store.
+func (s *Store) Flags(ctx context.Context) (map[string]core.Flag, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, question, created_at FROM flags`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]core.Flag{}
+	for rows.Next() {
+		var f core.Flag
+		var at string
+		if err := rows.Scan(&f.Key, &f.Question, &at); err != nil {
+			return nil, err
+		}
+		if f.CreatedAt, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, fmt.Errorf("sqlite: bad created_at %q", at)
+		}
+		out[f.Key] = f
+	}
+	return out, rows.Err()
+}
+
+// DeleteBefore implements store.Store. It runs in one transaction.
+func (s *Store) DeleteBefore(ctx context.Context, t time.Time) (n int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	day := t.Format(core.DateLayout)
+	for _, table := range []string{"decisions", "ai_suggestions", "flags", "explanations"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE key IN (SELECT key FROM transactions WHERE date < ?)`, day); err != nil {
+			return 0, err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM transactions WHERE date < ?`, day)
+	if err != nil {
+		return 0, err
+	}
+	affected, _ := res.RowsAffected()
+	return int(affected), tx.Commit()
+}
+
 // CloseQuarter implements store.Store.
 func (s *Store) CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO closed_quarters (quarter, closed_at) VALUES (?, ?) ON CONFLICT(quarter) DO NOTHING`,
@@ -328,6 +442,48 @@ func (s *Store) ClosedQuarters(ctx context.Context) (map[string]time.Time, error
 		t, err := time.Parse(time.RFC3339, at)
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: bad closed_at %q", at)
+		}
+		out[q] = t
+	}
+	return out, rows.Err()
+}
+
+// ReopenQuarter implements store.Store.
+func (s *Store) ReopenQuarter(ctx context.Context, q core.Quarter, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `DELETE FROM closed_quarters WHERE quarter = ?`, q.String())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%s is not closed", q)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO quarter_reopens (quarter, reopened_at) VALUES (?, ?)`, q.String(), at.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Reopened implements store.Store.
+func (s *Store) Reopened(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT quarter, MAX(reopened_at) FROM quarter_reopens GROUP BY quarter`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var q, at string
+		if err := rows.Scan(&q, &at); err != nil {
+			return nil, err
+		}
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: bad reopened_at %q", at)
 		}
 		out[q] = t
 	}

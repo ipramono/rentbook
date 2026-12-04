@@ -23,3 +23,7 @@ private/
 .DS_Store
 .idea/
 .vscode/
+
+# UI build output, embedded at build time (make web)
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep

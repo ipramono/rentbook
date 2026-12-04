@@ -35,7 +35,8 @@ type Filter struct {
 // Store is the persistence boundary for rentbook.
 type Store interface {
 	// Import stores a batch atomically. Transactions whose Key already exists
-	// are counted as Present and left unchanged (first import wins provenance).
+	// are counted as Present and left unchanged (first import wins provenance),
+	// except that an empty CardMember is filled in from the new row.
 	Import(ctx context.Context, b ImportBatch, txns []core.Transaction) (ImportStats, error)
 	// Transactions returns matching transactions ordered by date, account, key.
 	Transactions(ctx context.Context, f Filter) ([]core.Transaction, error)
@@ -50,10 +51,30 @@ type Store interface {
 	SaveSuggestion(ctx context.Context, s core.Suggestion) error
 	// Suggestions returns every saved AI suggestion, by key.
 	Suggestions(ctx context.Context) (map[string]core.Suggestion, error)
+	// SetExplanation marks a reconcile item (a transaction) as explained.
+	SetExplanation(ctx context.Context, e core.Explanation) error
+	// ClearExplanation removes it (no error if there is none).
+	ClearExplanation(ctx context.Context, key string) error
+	// Explanations returns every explanation, by key.
+	Explanations(ctx context.Context) (map[string]core.Explanation, error)
+	// SetFlag stores or replaces a "discuss on call" flag.
+	SetFlag(ctx context.Context, f core.Flag) error
+	// ClearFlag removes a flag (no error if there is none).
+	ClearFlag(ctx context.Context, key string) error
+	// Flags returns every flag, by key.
+	Flags(ctx context.Context) (map[string]core.Flag, error)
+	// DeleteBefore removes transactions dated before t, with their decisions,
+	// AI suggestions and flags. It returns how many transactions were removed.
+	DeleteBefore(ctx context.Context, t time.Time) (int, error)
 	// CloseQuarter marks a quarter closed (idempotent; keeps the first close time).
 	CloseQuarter(ctx context.Context, q core.Quarter, at time.Time) error
 	// ClosedQuarters returns closed quarters ("2026Q3") and when they were closed.
 	ClosedQuarters(ctx context.Context) (map[string]time.Time, error)
+	// ReopenQuarter removes a quarter's closed mark and records when it was
+	// reopened. Reopening a quarter that isn't closed is an error.
+	ReopenQuarter(ctx context.Context, q core.Quarter, at time.Time) error
+	// Reopened returns, per quarter, when it was last reopened.
+	Reopened(ctx context.Context) (map[string]time.Time, error)
 	Close() error
 }
 

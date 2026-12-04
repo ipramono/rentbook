@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* System fonts only: nothing is fetched at runtime (SPEC.md §17.3). */
+:root {
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.2 0.01 260);
+  --muted: oklch(0.96 0.005 260);
+  --muted-foreground: oklch(0.5 0.01 260);
+  --border: oklch(0.91 0.005 260);
+  --primary: oklch(0.42 0.12 255);
+  --primary-foreground: oklch(0.99 0 0);
+  --warn: oklch(0.6 0.15 65);
+  --ok: oklch(0.55 0.13 150);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.17 0.01 260);
+    --foreground: oklch(0.95 0.005 260);
+    --muted: oklch(0.23 0.01 260);
+    --muted-foreground: oklch(0.7 0.01 260);
+    --border: oklch(0.3 0.01 260);
+    --primary: oklch(0.7 0.12 255);
+    --primary-foreground: oklch(0.17 0.01 260);
+    --warn: oklch(0.78 0.14 75);
+    --ok: oklch(0.75 0.13 150);
+  }
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}

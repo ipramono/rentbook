@@ -54,7 +54,7 @@ func runRules(args []string, stdout, stderr io.Writer) error {
 	}
 	inputs := make([]rules.Input, len(txns))
 	for i, t := range txns {
-		inputs[i] = rules.Input{AccountID: t.AccountID, Amount: t.Amount, DescNorm: t.DescriptionNorm}
+		inputs[i] = rules.InputOf(t)
 	}
 	usage, conflicts := e.Usage(inputs)
 	unused := 0

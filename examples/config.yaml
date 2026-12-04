@@ -6,6 +6,9 @@ entity:
   code: DEMO
   name: Demo Partnership
 
+# books_start: 2026-01-01   # optional: rows dated earlier are skipped on import;
+#                           # `rentbook trim --yes` removes ones already stored
+
 properties:
   - { code: SP, name: Property A }
   - { code: WW, name: Property B }
@@ -78,9 +81,15 @@ formats:
       date: Date
       description: Description
       amount: Amount
-    drop: [Card Member, "Account #"]   # never read or stored
+      card_member: Card Member?    # read only to map to an alias below; the name is never stored
+    drop: ["Account #"]            # never read or stored
     date_layouts: ["01/02/2006"]
     sign: invert                   # export shows charges positive, payments negative
+
+# Card member name (as in the export) -> alias. Only the alias is stored;
+# property rules can match it with card_member: <alias>.
+card_members:
+  "D EMO": demo
 
 ai:
   enabled: false        # rentbook suggest is refused unless true (--dry-run always works)

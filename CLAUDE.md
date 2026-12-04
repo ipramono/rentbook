@@ -41,8 +41,11 @@ update `SPEC.md` (including §15) in the same change.
   including a CLI framework or test library.
 - Never run `rentbook suggest` without `--dry-run` unless the owner asks: it sends data to the
   Claude API and costs money.
-- Phase order is 0 → 1 → 2 → 3. Don't build Phase 4 pieces (HTTP, Postgres, Next.js, Temporal,
-  AppFolio) or abstractions for them early.
+- Phases 0–3 are done. **Phase 4a** (local UI, SPEC §17) is next: Go HTTP API + embedded
+  Next.js UI on localhost. Don't build Phase 4b pieces (Postgres, Temporal, AWS, deployment,
+  login) or AppFolio support, or abstractions for them, until 4b is specced.
+- The UI shows real data only in the owner's browser. UI tests, screenshots and demos use
+  fixture data only. No CDNs, external fonts, analytics or telemetry.
 
 ## Commands
 

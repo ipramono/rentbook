@@ -1,10 +1,19 @@
 GO ?= go
 FIXTURES_DIR := testdata/fixtures
 
-.PHONY: build hooks test lint test-hook fixtures fixtures-check eval secrets check
+.PHONY: build web hooks test lint test-hook fixtures fixtures-check eval secrets check
 
-build:
+build: web
 	$(GO) build -o bin/rentbook ./cmd/rentbook
+
+## Build the UI (Node needed only here) and stage it for embedding.
+web:
+	cd web && NEXT_TELEMETRY_DISABLED=1 npm ci --no-audit --no-fund && \
+		NEXT_TELEMETRY_DISABLED=1 npm run -s typecheck && \
+		NEXT_TELEMETRY_DISABLED=1 npm run -s lint && \
+		NEXT_TELEMETRY_DISABLED=1 npm run -s build
+	find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
+	cp -R web/out/. internal/webui/dist/
 
 ## Enable the repo's pre-commit hook (once per clone).
 hooks:

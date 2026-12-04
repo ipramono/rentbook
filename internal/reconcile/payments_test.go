@@ -23,6 +23,46 @@ func pay(key, acct string, date time.Time, amt core.Money) core.Transaction {
 	return core.Transaction{Key: key, AccountID: acct, Date: date, Amount: amt, Category: core.Payment}
 }
 
+// A payment cancelled the same day and made again later: the cancelled pair
+// is set aside and the second payment still matches its card side.
+func TestMatchPaymentsReversals(t *testing.T) {
+	txns := []core.Transaction{
+		pay("k1", "sp-checking", d(3, 4), -25000), // cancelled
+		pay("k1r", "sp-checking", d(3, 4), 25000), // the cancellation
+		pay("k2", "sp-checking", d(3, 9), -25000), // paid again
+		pay("c2", "sp-card", d(3, 10), 25000),
+		pay("c3", "sp-card", d(4, 2), 6100), // card payment returned two days later
+		pay("c3r", "sp-card", d(4, 4), -6100),
+		pay("k4", "ww-checking", d(5, 1), -800),  // no reversal: wrong account
+		pay("k4x", "fk-checking", d(5, 1), 800),  // (not the same account)
+		pay("k5", "ww-checking", d(5, 10), -900), // no reversal: refund dated before the payment
+		pay("k5x", "ww-checking", d(5, 8), 900),  //
+		pay("k6", "fk-checking", d(6, 1), -1200), // no reversal: too late
+		pay("k6x", "fk-checking", d(6, 1+MaxPaymentDays+1), 1200),
+	}
+	p := MatchPayments(cfg(t), txns)
+	var got []string
+	for _, r := range p.Reversals {
+		got = append(got, r.Payment.Key+"/"+r.Reversal.Key)
+	}
+	if len(got) != 2 || got[0] != "k1/k1r" || got[1] != "c3/c3r" {
+		t.Errorf("reversals = %v, want [k1/k1r c3/c3r]", got)
+	}
+	if len(p.Matches) != 1 || p.Matches[0].Card.Key != "c2" || p.Matches[0].Checking.Key != "k2" {
+		t.Errorf("matches = %+v, want c2 matched to k2", p.Matches)
+	}
+	if len(p.UnmatchedCard) != 0 {
+		t.Errorf("unmatched card = %+v", p.UnmatchedCard)
+	}
+	var unk []string
+	for _, k := range p.UnmatchedChecking {
+		unk = append(unk, k.Key)
+	}
+	if len(unk) != 3 {
+		t.Errorf("unmatched checking = %v, want k4, k5, k6", unk)
+	}
+}
+
 func TestMatchPayments(t *testing.T) {
 	txns := []core.Transaction{
 		pay("c1", "shared-card", d(7, 16), 50000), // WW pays its share

@@ -26,6 +26,9 @@ const (
 	Payment   Category = "Payment"
 	Transfer  Category = "Transfer"
 	DueToFrom Category = "Due To/From Other Properties"
+	// SecurityDeposit is tenant money held and later refunded: a liability,
+	// not income or expense. Deposits in and refunds out both use it.
+	SecurityDeposit Category = "Security Deposit"
 )
 
 // PnLCategories lists the P&L categories in the sheet's order.
@@ -35,7 +38,14 @@ var PnLCategories = []Category{
 }
 
 // NonPnLCategories lists the categories excluded from P&L totals.
-var NonPnLCategories = []Category{Payment, Transfer, DueToFrom}
+var NonPnLCategories = []Category{Payment, Transfer, SecurityDeposit, DueToFrom}
+
+// Pickable lists what an owner, a rule or the AI may assign: every category
+// except Due To/From, which is always derived (SPEC.md §6).
+func Pickable() []Category {
+	out := append([]Category{}, PnLCategories...)
+	return append(out, Payment, Transfer, SecurityDeposit)
+}
 
 // IsPnL reports whether c counts toward P&L totals.
 func (c Category) IsPnL() bool {

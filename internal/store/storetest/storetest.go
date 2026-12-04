@@ -70,6 +70,37 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("reimport fills a missing card member only", func(t *testing.T) {
+		s := newStore(t)
+		withM := a
+		withM.CardMember = "demo"
+		if _, err := s.Import(ctx, batch, []core.Transaction{a, b}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Import(ctx, batch, []core.Transaction{withM}); err != nil {
+			t.Fatal(err)
+		}
+		changed := withM
+		changed.CardMember = "other"
+		st, err := s.Import(ctx, batch, []core.Transaction{changed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st != (store.ImportStats{Read: 1, Present: 1}) {
+			t.Errorf("stats = %+v", st)
+		}
+		got, err := s.Transactions(ctx, store.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range got {
+			want := map[string]string{a.Key: "demo", b.Key: ""}[g.Key]
+			if g.CardMember != want {
+				t.Errorf("%s card member = %q, want %q", g.Key, g.CardMember, want)
+			}
+		}
+	})
+
 	t.Run("first import keeps provenance", func(t *testing.T) {
 		s := newStore(t)
 		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
@@ -157,6 +188,59 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("flags", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a}); err != nil {
+			t.Fatal(err)
+		}
+		f := core.Flag{Key: a.Key, Question: "WW or FK?", CreatedAt: time.Unix(300, 0).UTC()}
+		if err := s.SetFlag(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Flags(ctx)
+		if err != nil || !reflect.DeepEqual(got[a.Key], f) {
+			t.Errorf("flags = %+v, %v", got, err)
+		}
+		if err := s.ClearFlag(ctx, a.Key); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Flags(ctx); len(got) != 0 {
+			t.Errorf("flag not cleared: %+v", got)
+		}
+		if err := s.ClearFlag(ctx, "missing"); err != nil {
+			t.Errorf("clearing a missing flag should be fine: %v", err)
+		}
+		if err := s.SetFlag(ctx, core.Flag{Key: "missing", CreatedAt: time.Unix(0, 0)}); err == nil {
+			t.Error("flag for unknown key should fail")
+		}
+	})
+
+	t.Run("delete before", func(t *testing.T) {
+		s := newStore(t)
+		old := tx("acct-a", time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC), -1, "OLD", 1, nil)
+		edge := tx("acct-a", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), -1, "EDGE", 1, nil)
+		if _, err := s.Import(ctx, batch, []core.Transaction{old, edge}); err != nil {
+			t.Fatal(err)
+		}
+		_ = s.SaveDecision(ctx, core.Decision{Key: old.Key, Category: core.Admin, DecidedAt: time.Unix(0, 0)})
+		_ = s.SaveSuggestion(ctx, core.Suggestion{Key: old.Key, Category: core.Admin, CreatedAt: time.Unix(0, 0)})
+		_ = s.SetFlag(ctx, core.Flag{Key: old.Key, CreatedAt: time.Unix(0, 0)})
+		n, err := s.DeleteBefore(ctx, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		if err != nil || n != 1 {
+			t.Fatalf("deleted %d, %v; want 1", n, err)
+		}
+		left, _ := s.Transactions(ctx, store.Filter{})
+		if len(left) != 1 || left[0].Key != edge.Key {
+			t.Errorf("left = %+v (the start date itself must stay)", left)
+		}
+		d, _ := s.Decisions(ctx)
+		sg, _ := s.Suggestions(ctx)
+		fl, _ := s.Flags(ctx)
+		if len(d)+len(sg)+len(fl) != 0 {
+			t.Errorf("attached rows not removed: %d %d %d", len(d), len(sg), len(fl))
+		}
+	})
+
 	t.Run("closed quarters", func(t *testing.T) {
 		s := newStore(t)
 		q := core.Quarter{Year: 2025, Q: 4}
@@ -170,6 +254,56 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		got, err := s.ClosedQuarters(ctx)
 		if err != nil || len(got) != 1 || !got["2025Q4"].Equal(first) {
 			t.Errorf("closed = %v, %v", got, err)
+		}
+	})
+
+	t.Run("explanations", func(t *testing.T) {
+		s := newStore(t)
+		if _, err := s.Import(ctx, batch, []core.Transaction{a, b}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetExplanation(ctx, core.Explanation{Key: "nope", Note: "x", At: time.Unix(1, 0).UTC()}); err == nil {
+			t.Error("unknown transaction should fail")
+		}
+		_ = s.SetExplanation(ctx, core.Explanation{Key: a.Key, Note: "first", At: time.Unix(1, 0).UTC()})
+		_ = s.SetExplanation(ctx, core.Explanation{Key: a.Key, Note: "outside account", At: time.Unix(2, 0).UTC()})
+		got, err := s.Explanations(ctx)
+		if err != nil || len(got) != 1 || got[a.Key].Note != "outside account" || !got[a.Key].At.Equal(time.Unix(2, 0).UTC()) {
+			t.Errorf("explanations = %v, %v", got, err)
+		}
+		if err := s.ClearExplanation(ctx, a.Key); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Explanations(ctx); len(got) != 0 {
+			t.Errorf("after clear: %v", got)
+		}
+		_ = s.SetExplanation(ctx, core.Explanation{Key: a.Key, Note: "x", At: time.Unix(3, 0).UTC()})
+		if _, err := s.DeleteBefore(ctx, a.Date.AddDate(0, 0, 1)); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Explanations(ctx); len(got) != 0 {
+			t.Errorf("trim should remove explanations of removed rows: %v", got)
+		}
+	})
+
+	t.Run("reopen quarter", func(t *testing.T) {
+		s := newStore(t)
+		q := core.Quarter{Year: 2026, Q: 1}
+		if err := s.ReopenQuarter(ctx, q, time.Unix(500, 0).UTC()); err == nil {
+			t.Error("reopening an open quarter should fail")
+		}
+		_ = s.CloseQuarter(ctx, q, time.Unix(1000, 0).UTC())
+		if err := s.ReopenQuarter(ctx, q, time.Unix(2000, 0).UTC()); err != nil {
+			t.Fatal(err)
+		}
+		closed, _ := s.ClosedQuarters(ctx)
+		re, err := s.Reopened(ctx)
+		if _, still := closed["2026Q1"]; still || err != nil || !re["2026Q1"].Equal(time.Unix(2000, 0).UTC()) {
+			t.Errorf("closed %v, reopened %v, %v", closed, re, err)
+		}
+		_ = s.CloseQuarter(ctx, q, time.Unix(3000, 0).UTC()) // closing again takes the new time
+		if closed, _ = s.ClosedQuarters(ctx); !closed["2026Q1"].Equal(time.Unix(3000, 0).UTC()) {
+			t.Errorf("re-close: %v", closed)
 		}
 	})
 

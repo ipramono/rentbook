@@ -86,8 +86,12 @@ accounts:
 | `provenance` | `rule:<id>` · `decision` · `ai` · `default` · `unresolved`, plus the rule/AI reason |
 | `review_status` | `ok` · `needs_review` (with reason codes) · `reviewed` |
 
-Exports also carry columns the tool never stores, such as Amex `Card Member`. They are dropped at
-parse time.
+Exports also carry columns the tool never stores, such as Amex `Account #`. They are dropped at
+parse time. Amex `Card Member` is read only to map it to a short **alias** from config
+`card_members` (name → alias, in the private config); only the alias is stored (`card_member`),
+never the name, and it is never sent to AI or written to the context pack. A row whose card member
+isn't listed keeps an empty alias and the import warns (without the name). Re-importing an export
+fills in the alias on rows stored before it was read (owner decision 2026-11-25).
 
 ### 3.1 Categories
 
@@ -96,8 +100,11 @@ Landscaping, Management, Marketing & Advertising, Meals Expense, Mortgage Paymen
 Supply, Property Tax, Repair & Maintenance, Utility.
 
 Non-P&L (always `ignore = true`, excluded from totals, kept for reconciliation): **Payment**
-(card payment, both sides), **Transfer** (between accounts, including between properties), **Due
-To/From Other Properties** (only on generated mirror lines, §6.3).
+(card payment, both sides), **Transfer** (between accounts, including between properties),
+**Security Deposit** (tenant deposits received and refunded: money held, a liability, not income
+or expense; owner decision 2026-11-22), **Due To/From Other Properties** (only on generated
+mirror lines, §6.3). Any part of a deposit the owner keeps (e.g. for damage) is Income. The
+tool has no split or adjustment entry yet, so record a kept portion with a note for now.
 
 Mortgage interest/principal split and partner capital/escrow movements are out of v1. Mortgage
 Payment is booked as one amount.
@@ -131,8 +138,9 @@ formats:
     date_layouts: ["01/02/2006"]
     sign: as_is                                         # charges negative
   amex:
-    columns: { date: "Date", description: "Description", amount: "Amount" }
-    drop: ["Card Member", "Account #"]   # real export also has "Receipt"; never read
+    columns: { date: "Date", description: "Description", amount: "Amount",
+               card_member: "Card Member?" }   # mapped to an alias via card_members
+    drop: ["Account #"]                  # real export also has "Receipt"; never read
     date_layouts: ["01/02/2006"]
     sign: invert                                        # export: charges +, payments −
 ```
@@ -143,6 +151,15 @@ formats:
 - Chase card uses **Transaction Date**, not Post Date. This matches the existing sheet.
 - Amounts are parsed into cents. A value that doesn't parse is an error that names the file and
   line. Malformed rows are never silently skipped.
+
+### 4.1a Books start
+
+Optional `books_start: YYYY-MM-DD` in the config. Rows dated before it are **skipped on import**
+and reported as "N before the books start (skipped)", so a full-history bank export never
+brings back older years. `rentbook trim` reports how many stored rows are dated earlier, per
+account; `trim --yes` removes them together with their decisions, AI suggestions and flags, then
+re-runs categorization. Back up the database first. A period override into an earlier month
+(e.g. a January row booked to December) is still allowed; it then shows as a late item.
 
 ### 4.2 File → account
 
@@ -200,7 +217,8 @@ category_rules:
 ```
 
 Conditions: exactly one of `match` (substring) or `regex` (RE2, case-insensitive), plus
-optional `account`, `direction`, `amount` (exact or min/max, signed). All conditions must hold.
+optional `account`, `card_member` (alias from `card_members`; one or a list), `direction`,
+`amount` (exact or min/max, signed). All conditions must hold.
 
 **Precedence: longest match wins.** Among matching rules, the winner has the longest matched
 text (the literal for `match`, the matched span for `regex`). Ties go to the rule with more
@@ -333,7 +351,10 @@ Entries, each `(date, owed_by, owed_to, amount, reason, item keys)`:
      unreconciled report.
    When each property pays its own share, this produces no due-to/from entries.
 3. **Settlement**: a `Transfer` between two properties' checking accounts reduces the balance
-   between them.
+   between them. The owner can mark such a transfer **not a debt** (owner decision 2026-11-26,
+   e.g. a reused account swept of a sold property's cash): it is an explanation on one of its
+   rows, the entry stays listed with the note, and it counts toward no balance. Only transfers:
+   card shares and paid-for entries follow from rows, and a wrong one is fixed on the rows.
 
 The report shows, per property pair: the opening balance, new items (listed), settlements, and
 the closing balance, marked **settled** (0 within tolerance) or **open**.
@@ -355,6 +376,13 @@ the closing balance, marked **settled** (0 within tolerance) or **open**.
 checking account allowed to pay that card (`payers`). Matching is one-to-one, nearest date
 first. The result is a list of unmatched rows on either side, and of payments made from an
 account that isn't a designated payer (which also feeds §6.2).
+
+**Cancelled or returned payments**: before matching, a `Payment` row and a later (or
+same-day, up to the same ±5 days) `Payment` row on the **same account** with the opposite
+sign and the same amount are paired as a reversal (for example a checking payment and the
+bank's "Cancelled" row). Both are set aside: they net to zero, and neither is reported as
+unmatched. Nearest date pairs first, so a payment made again after a cancellation still
+matches its card side. Reconcile shows how many were set aside.
 
 **Transfers**: `Transfer` rows between two configured accounts are paired the same way.
 Unpaired transfers are flagged.
@@ -441,6 +469,17 @@ Each diff has a stable 8-character id. `compare.md` lists diffs by kind plus the
 **Explanations**: `private/backtest/2026Q3/explanations.yaml` maps a diff id to
 `tool_bug` / `sheet_mistake` / `accepted` plus a note. `compare` shows which diffs are still
 unexplained. **M1 is done when there are zero unexplained diffs** and every `tool_bug` is fixed.
+
+### 9.1 Adopting a hand-made quarter (`rentbook adopt-sheet`)
+
+For quarters already done by hand (owner request 2026-11-23, Q1 2026), the same matching as
+`compare` turns the sheet into **owner decisions**: category from the sheet, property from the
+tab, and the sheet's Notes. **The sheet wins** over rules (owner choice), but rows the owner
+already decided in rentbook keep that decision. Never adopted: Due To/From (always derived),
+rows whose amounts differ between sheet and bank, rows with no category, and rows only on one
+side (listed for `compare`). It previews by default and saves only with `--yes`; running it
+again finds nothing new. A row placed on another property's tab becomes that property's item
+paid from the original account, so who-owes-whom and mirror lines follow automatically.
 
 ## 10. CLI surface
 
@@ -584,7 +623,8 @@ property or category accuracy on fixtures is < 100% or the false-confident rate 
 | 1 | Importer (3 formats, header-name mapping, dedupe), rules (§5.1–5.2), categorize, decisions, minimal `review`, `export`, `compare`, `rules check`, MO Map → `rules.yaml` seeding | Fixtures match golden labels; **M1: Q3 2026 comparison has zero unexplained diffs** |
 | 2 | Full review UX with rule proposal, AI suggester + redaction, `eval` in CI, `status` | `eval` runs in CI; AI off by default; redaction tests cover every pattern and the deny-list guard |
 | 3 | Payment matching, transfers, due-to/from, annual summary, `close`, late items | Q1–Q3 2026 cross-property items reproduced from real data; **M2: Q4 2026 closed with the tool** |
-| 4 | Web product (outline only, §16) | Specced after Phase 3 |
+| 4a | Local review UI: Go HTTP API + embedded Next.js UI over the same core, real data on the owner's machine only (§17) | See §17.8 |
+| 4b | Deployed product: Postgres store, Temporal close workflow, public AWS demo with generated fake data (outline, §16) | Specced after 4a |
 
 Phase 1 needs a minimal review, enough to resolve Q3 rows; the full review flow is Phase 2.
 
@@ -643,13 +683,21 @@ CI to pass, with no direct pushes.
 | Topic | Decision |
 |---|---|
 | Rule precedence | Longest match; then more conditions; a remaining conflicting tie → review |
-| Rule format | substring or regex, plus optional account, direction, amount exact/range |
+| Rule format | substring or regex, plus optional account, card member alias, direction, amount exact/range |
 | Quarter date | Calendar quarters by transaction date (Chase card: Transaction Date) |
 | Late items | Booked in the override period; flagged if that quarter is closed |
 | Cross-property carriers | Known: shared card (WW+FK) and cards paid from another property's checking. One-offs possible anywhere, so review can reassign property. Q3 will confirm. |
 | Card ownership | SP card paid by SP checking only. Shared Amex: WW's share paid from WW checking, FK's from FK checking. |
 | Due To/From | Derived in the report; mirror line in the payer's export |
 | Amount split tolerance | `by_amount` takes an optional `tolerance` (percent or fixed). Nearest amount within its window wins and is marked approximate; outside every window goes to review. Overlapping windows for different properties are a load error. (Owner, 2026-11-21: tax drift makes exact amounts brittle.) |
+| Session summary (2026-11-23) | On screen + "Copy as text": decisions, rules added, open flags, totals changed; since server start, in memory only. |
+| Reconcile screen (2026-11-23) | View only, plus per item "Open in Review" and "Mark as explained" (note, undoable, still shown). Who-owes-whom entries link to the rows behind them in any quarter, and a transfer between properties can be marked "not a debt" with a note (2026-11-26). No manual "record settlement": debts are settled with real transfers between checking accounts. |
+| Export & close (2026-11-23) | Copy the row block only per property tab (paste at B5), no totals block. Closing locks the quarter's rows (no edits; rules don't change them); "Reopen quarter" unlocks and is recorded. |
+| Ask Claude with book context (2026-11-22) | Card questions include the 5 most similar past transactions and the house notes; "Context for Claude Project" exports the whole 2026 book redacted for a Claude Project. Deny-listed terms in bank data are masked as <PRIVATE>; in owner-typed text they refuse. |
+| Ask Claude at no per-use cost (2026-11-22) | Default is "Copy for Claude": paste the redacted text into the Claude app (subscription); paste the answer back to apply it. The API Send stays optional. |
+| Ask Claude in review (2026-11-22) | Per-card chat: explanation + suggested category/property, "Apply to card", follow-ups; redacted, deny-list on the owner's text too, preview always available, sending only when AI is enabled. |
+| Security deposits (2026-11-22) | New non-P&L category **Security Deposit** (Ignore=TRUE) for deposits received and refunded; a kept portion is Income. No automatic rule (refunds usually go to a tenant's name). |
+| Books start (2026-11-22) | Owner set the books to start 2026-01-01: earlier rows are skipped on import and the 2024–2025 rows already stored were removed with `rentbook trim --yes`, after a database backup. |
 | Card payment allocation | A payment covers earlier-month charges before same-month ones (statement); within that, the payer's own share first, then the one property whose oldest charges it exactly sums to, otherwise oldest-first (found by the Phase 3 fixtures, 2026-11-21) |
 | Card timing | Running totals per property per card. Underpaid = unpaid balance (not a debt); overpaid = covered another property's oldest unpaid charges. Stale unpaid > 60 days flagged. |
 | Review UX | Line prompts; rule proposals the owner confirms |
@@ -664,13 +712,226 @@ CI to pass, with no direct pushes.
 | AI redaction | Patterns + deny-list guard; minimal fields sent |
 | Decisions storage | SQLite, exportable to YAML |
 | Phase 4 | Deferred; open items listed only |
+| Phase 4a (2026-11-22) | Start a local UI before the Q4 close; no separate October CLI test. Screens: overview, drag & drop import, one-card review (filter for all rows) with inline rule proposals and an AI button, reconcile, export (copy tab-separated rows to paste at B5, plus CSV) and close. `rentbook serve` with the UI embedded, localhost only, laptop/desktop, Tailwind + shadcn/ui. Postgres/Temporal/AWS moved to 4b (§17). Partners review together over Zoom screen share (no separate partner access in 4a), helped by a "discuss on call" flag and a session summary. |
 | M1 result (2026-11-21) | Q3 2026: 76/76 rows match on property, category, amount, Ignore; all category totals equal. Info only: sheet's Ink card label typo ("2328") and Post Date on 6 Ink rows. |
 | FK scope | A property manager keeps FK's main books (out of v1). rentbook covers FK checking + FK's shared-card share (landscaping from Q3 2026). Empty quarters are normal (2026 Q2), and FK totals are labelled partial. |
 
 ## 16. Open items
 
-- **Phase 4** (outline): Go HTTP API and Postgres `Store` over the same core; Next.js +
-  TypeScript review UI; quarterly close as a Temporal workflow (import → categorize → wait for
-  human review → reconcile → export); public AWS demo with generated fake data; CI deploys on
-  merge. **To decide after Phase 3:** AWS hosting service, Temporal Cloud vs. self-hosted, demo
-  data reset, demo login.
+- **Phase 3 exit on real data:** reproduce Q1–Q2 2026 cross-property items. This needs those
+  quarters' card exports, rules for older inter-account transfers, and the Q1/Q2 tabs as CSV.
+- **Phase 4b** (outline): Postgres `Store` behind the same interface; the quarterly close as a
+  Temporal workflow (import → categorize → wait for human review → reconcile → export); public
+  AWS demo with generated fake data only; CI deploys on merge. **To decide before 4b:** AWS
+  hosting service, Temporal Cloud vs. self-hosted, demo data reset, demo login, e2e browser
+  tests.
+
+## 17. Phase 4a: local review UI
+
+**Owner decision (2026-11-22):** start the UI before the Q4 2026 close, not after it as the
+brief planned. Accuracy is already proven on Q3 2026 (§9 M1, 76/76), and the Phase 3 logic
+passes against the fixtures. A separate October CLI test was judged unnecessary; October
+data is the UI's first real input. The Q4 close (M2) happens in the UI in January.
+
+### 17.1 Scope
+
+In: a browser UI for the whole quarterly workflow, running **on the owner's Mac only**, over
+the existing core and SQLite store. Out (Phase 4b): Postgres, Temporal, AWS, any deployment,
+login, LAN access, phone layouts.
+
+### 17.2 Architecture
+
+```
+rentbook serve [--port 8787] [--no-open]
+  └─ internal/api      HTTP + JSON handlers: thin, like internal/cli (no business logic)
+  └─ internal/webui    embedded static UI (go:embed)
+web/                   Next.js + TypeScript, static export (output: "export"),
+                       Pages Router (no inline scripts, so the CSP can stay
+                       `script-src 'self'`), Tailwind + shadcn/ui; built by
+                       `make web` into internal/webui/dist
+```
+
+- One process and one command. `serve` opens the browser. There's no Node at runtime: Node is
+  needed only to build the UI.
+- The API calls the same packages as the CLI (`importer`, `categorize`, `rules`, `reconcile`,
+  `report`, `sheet`, `ai`, `redact`) and uses `store.Store`. The dependency-rule test is
+  extended so core packages never import `internal/api`.
+- `go build` and `go test` work **without Node**: `internal/webui/dist` holds a committed
+  placeholder page. The real build output is gitignored. CI runs `make web` (install, type-check,
+  lint, build) before the Go build.
+- Defaults are the same `private/` paths as the CLI (config, rules, DB, deny-lists).
+
+### 17.3 Local-only security (real financial data)
+
+- **Listens on `127.0.0.1` only.** It refuses requests whose `Host` isn't `localhost:<port>` or
+  `127.0.0.1:<port>` (DNS-rebinding protection).
+- **Cross-site protection:** every API call needs a per-launch random token. The server sets
+  it as a `SameSite=Strict` cookie when it serves the UI; the page reads it and echoes it in an
+  `X-Rentbook-Token` header. That header can't be sent cross-origin without a CORS preflight,
+  which the server never grants. State-changing calls also need a same-origin `Origin`. A
+  random website the owner visits can't read or drive the API.
+- **No network at runtime besides the Claude API** (only on an explicit AI click):
+  `Content-Security-Policy: default-src 'self'`, no CDNs, no external fonts (system font
+  stack), no analytics, Next.js telemetry off (`NEXT_TELEMETRY_DISABLED=1` in the Makefile and
+  CI).
+- UI tests, screenshots, demos and anything committed use **fixture data only**. Real data only
+  ever appears in the owner's own browser.
+
+### 17.4 Screens
+
+1. **Overview** (per quarter, quarter picker): what `status` shows. Counts per property,
+   needs review by reason, owner decisions, approximate amounts, AI-categorized, last
+   transaction per account (possible missing export), open/closed.
+2. **Import:** drag & drop CSV files. Each file is copied into `private/imports/<YYYY-MM-DD>/`,
+   then imported exactly as `rentbook import` (account detection, dedupe, categorize, deny-list
+   refresh). Per-file results are shown (read / new / already present, warnings, errors with
+   file:line). A file whose account can't be detected asks which account it is.
+3. **Review:** **one card at a time**, the default filter is "needs review", and a toggle shows
+   every row in the quarter. A **Cards / Table** switch (owner request 2026-11-23) shows the
+   same filter as one sortable, searchable table; category and property save on change, a
+   description opens that row as a card. The table also has an editable **Month** column (the
+   booking period; owner request 2026-11-25): six months before the posting month to two after,
+   highlighted when it differs from the posting month; the bank date never changes. The browser remembers the last Cards / Table choice
+   (owner request 2026-11-25); a link's `?v=` still wins, and opening one row from the table
+   doesn't change it. A top-nav **Transactions** link opens Review on every row of the quarter
+   being viewed ("All transactions"), which always opens as a table. A **property** dropdown (all properties or one) filters any Review list and is kept when
+   switching filter or quarter. Screens show property **names** from config, not codes
+   (owner decision 2026-11-25), including Reconcile's "owes" sentences and entry notes;
+   Export & close shows "Name (CODE)" because its blocks paste into the CODE-named sheet
+   tabs. Codes stay in the CLI, CSV outputs, rules, config and URLs. **Bulk edit** (owner decision 2026-11-23): tick rows
+   (or all shown) and set **category + property** for all of them in one request
+   (`POST /decisions/bulk`, all or nothing); each row keeps its own month and note, flags
+   resolve as for a single decision, and a row in a closed quarter refuses the request. Each card shows the account, date, amount, description,
+   category/property/month with their source, review reasons and detail. Actions: accept,
+   category, property (buttons per property), month, note, skip, with keyboard shortcuts
+   (`a`, `c`, `p`, `m`, `n`, `s`, `←/→`). Saves after every card, exactly like CLI review
+   (explicit decisions). **Rule proposals inline after Accept** when the owner corrected
+   something: the proposed rule, the impact preview, and [Add rule] [Edit pattern] [This row
+   only]. Added rules apply to the rest of the queue immediately.
+   **AI:** an "Ask Claude about N rows" button, shown only when `ai.enabled`. It first shows the
+   exact redacted payloads and blocked count (dry run) and sends only on confirm. Suggestions
+   appear pre-filled on the cards.
+   **Ask Claude (per card, owner decision 2026-11-22):** a small chat under the card. Claude
+   explains the categorization and can suggest a category and property; **"Apply to card"**
+   fills the fields, and the owner still presses Accept. Each question is **one
+   self-contained request**: the redacted transaction (as §5.4), the current suggestion, who
+   or what made it (no rule names, which can contain tenant names), the review reasons,
+   property codes only, the earlier Q&A as text, and the new question. No assistant turns are
+   replayed. The owner's question and the earlier turns pass the same deny-list guard: a hit
+   refuses the request (reporting file:line only), and a missing deny-list refuses it too.
+   "Preview what's sent" shows the exact text and always works; sending requires `ai.enabled`.
+   Claude Opus 5.5 at medium effort with a strict JSON answer (`reply`, `category`, `property`,
+   `confidence`). Suggestions outside the allowed lists are dropped.
+   **Copy for Claude (owner decision 2026-11-22, the default, no per-use cost):** copies the
+   same instructions, redacted details and question to the clipboard, for pasting into the
+   Claude app or claude.ai (covered by the owner's subscription; the API is billed separately).
+   Nothing is sent by rentbook itself, and deny-listed text is never offered for copying. The
+   owner may paste Claude's answer back: it joins the conversation (so the next copy includes it),
+   and a final "Suggested: <category> · <property>" line, which the instructions ask for, offers
+   "Apply to card". "Send via API" appears only when `ai.enabled`.
+   **Context (owner decision 2026-11-22):** every card question also carries the **5 most
+   similar categorized transactions** from the books (redacted, with category, property, month
+   and who decided; the owner's decisions rank first) and the owner's **house notes**
+   (`private/bookkeeping-notes.md`, gitignored). **"Context for Claude Project"** (Review screen;
+   `rentbook context` in the CLI) produces `rentbook-context.md` to upload as knowledge in a
+   Claude Project. It holds the conventions (public, from this spec), property profiles by code,
+   the house notes, and **every transaction in the books, redacted** (month, direction, amount
+   range, account type, masked description, category, property, decided by).
+   **Masking vs. refusing:** deny-listed terms in **bank-derived** text are replaced by
+   `<PRIVATE>` (card questions, similar rows, the pack, batch suggestions). Deny-listed terms in
+   **text the owner types** (question, conversation, notes) refuse the request, so the owner
+   notices. Every output is checked once more as a whole and refused on any remaining hit,
+   reporting file:line only. Redaction also masks Chase bill-pay payees that are people
+   (`ONLINE PAYMENT … TO <PERSON>`) and the whole `IND ID:` field up to `IND NAME:`.
+4. **Reconcile** (view only, plus two item actions; owner decisions 2026-11-23; settling
+   stays automatic when the repaying transfer is imported and categorized; there is no manual
+   "record settlement"). Each check item has **Open in Review** (opens that row as a card:
+   `/review/?q=&f=all&k=<key>`) and **Mark as explained** with a required short note (≤ 300
+   characters) for items that are correct but whose other side is outside the imported
+   accounts. Explained items stay listed (greyed, with the note and date, **Undo**), don't
+   count as things to check (screen, export screen, `rentbook close` warning), are shown in
+   `rentbook reconcile`, and are recorded in the session summary. Stored in `explanations`
+   (key, note, explained_at); trimming rows removes them. Stale card shares can't be explained:
+   a payment resolves them. matched and unmatched card payments,
+   non-designated payers, who owes whom per property pair (opening, entries, closing), unpaid
+   card shares (stale flagged), unpaired transfers. Same data as `rentbook reconcile`, from one
+   shared `reconcile.Report`. Each section says whether it is a **running balance** (who owes
+   whom, unpaid card shares: everything since books start) or **this quarter only** (the check
+   lists). Each pair shows **carried from earlier** (broken down by the quarter the entries are
+   dated in), **new this quarter**, and the balance; a card share shows the dates of the
+   charges it covered as well as the payment date. Each entry has **Show rows** (2026-11-26):
+   Transactions lists exactly the rows behind it (the payment and the charges it covered, or
+   both sides of a transfer), whatever quarter they're booked in, since a card share's charges
+   can be a quarter earlier than its payment. A transfer entry also has **Not a debt** (note
+   required, **Undo**; §6.2): struck through, it no longer counts toward the balance, and
+   `rentbook reconcile` marks it and leaves it out of `due-to-from.csv`. While a quarter is still running, unpaid
+   card shares are aged as of **today** (not the quarter's end). For a finished quarter, unpaid
+   card shares lists only those still unpaid today; the ones paid since are a count ("N card
+   shares were unpaid at quarter end and have been paid since"; owner decision 2026-11-26), so
+   a paid stale share no longer counts as a thing to check.
+5. **Export & close:** per property, **"Copy <code> rows"** puts the **row block only** on the
+   clipboard (owner decision 2026-11-23): tab-separated, columns B..H in the sheet's formats, no
+   header, no totals, to paste at cell **B5** of the `<code>Q<n>` tab. Copying is off while any
+   row of the quarter needs review. P&L totals per property are shown on screen to check against
+   the sheet (not copied). Late items are listed with the tab they belong to. CSV files (ledger,
+   totals, late items, due-to/from) stay in the CLI (`rentbook export`, `rentbook reconcile`);
+   the annual summary is the Year screen.
+   **Close quarter** (inline confirmation; refused while rows need review) **locks** the
+   quarter (owner decision 2026-11-23): a row whose period is in a closed quarter can't be
+   decided or changed (the API answers 409), and categorization keeps its stored result (new
+   rules and payment matching don't change it). A row posted *after* the closed quarter but
+   moved into it is a late item and stays editable. **Reopen quarter** removes the lock, is
+   recorded (`quarter_reopens`: quarter, reopened_at; the screen shows the last reopen), and
+   re-runs categorization so pending changes apply. Review shows a closed quarter read-only.
+
+6. **Reviewing with partners (Zoom screen share).** The owner drives `rentbook serve` and
+   shares the screen; partners watch or use Zoom remote control. They don't get their own
+   access in 4a (the server is local-only by design).
+   - **"Discuss on call" flag:** while preparing, any card can be flagged with a short
+     question. A review filter shows only flagged cards, and the Overview counts them. A flag
+     doesn't resolve review; deciding a flagged card clears its flag (the question is kept with
+     the decision's note). Flags are stored in the DB (`flags` table: key, question,
+     created_at).
+   - **Session summary** (owner decision 2026-11-23: on screen + **Copy as text**): everything
+     since this `rentbook serve` started: decisions (row, before → after, note, and the flag
+     question it resolved; a row decided twice is one entry), rules added, imports and
+     closes/reopens, flags **still open**, and P&L **totals that changed** (quarter × property ×
+     category, before / now / change, against a snapshot taken at start). Kept in memory only:
+     it contains real data, so the owner decides where the copied text goes; it's never
+     written to disk or into the repo, and a restart starts a new session.
+
+Laptop/desktop layouts only.
+
+### 17.5 API (JSON, all under `/api`, same-origin)
+
+`GET /status?quarter=` · `POST /import` (multipart) · `GET /review?quarter=&all=` ·
+`POST /decisions` · `POST /decisions/bulk` · `POST /rules/propose` · `POST /rules` · `GET /reconcile?quarter=` ·
+`POST /reconcile/explain` · `DELETE /reconcile/explain/{key}` · `GET /export?quarter=` (per property: row count, TSV row block, totals; late items) ·
+`POST /quarters/{q}/close` · `POST /quarters/{q}/reopen` · `GET /annual?year=` ·
+`POST /ai/preview` · `POST /ai/send` · `POST /ai/ask/preview` · `POST /ai/ask` ·
+`POST /flags` · `DELETE /flags/{key}` ·
+`GET /summary` (since server start). Errors return JSON `{error}` with file:line when the
+input caused them.
+
+### 17.6 Dependencies (Phase 4a)
+
+Go: none new (stdlib `net/http`, `embed`). UI build only: Next.js, React, TypeScript,
+Tailwind CSS, shadcn/ui components (copied into `web/`, not a runtime package), and their
+direct peer dependencies. Versions are pinned in `web/package-lock.json`. Anything else needs
+owner approval.
+
+### 17.7 Testing
+
+- Go API tests (`httptest`) over the fixture pipeline for every endpoint. These include the
+  security checks: a foreign `Host`, a missing or wrong token, a cross-origin `Origin`, and
+  binding to a non-loopback address.
+- The UI is type-checked, linted and built in CI. Browser end-to-end tests are deferred to 4b.
+- `eval`, `make check` and the hooks are unchanged and must stay green.
+
+### 17.8 Exit criteria
+
+- The owner imports, reviews, reconciles and exports **October 2026** entirely in the UI, and
+  pastes the copied rows into the sheet.
+- CI builds the UI, embeds it, and runs the API tests including the security checks.
+- `rentbook serve` is reachable only from the owner's machine (tested).
+

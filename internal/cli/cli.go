@@ -19,17 +19,21 @@ const usage = `usage: rentbook <command> [flags]
 
 commands:
   version                      print the version
+  serve                        open the review UI in your browser (this computer only)
   import [--account id] FILES  import bank/card CSV exports (dedupes overlaps)
   rules check                  validate the rules file (and usage, if a database exists)
   categorize                   re-run rules over all transactions (after editing rules)
   status [--quarter Q]         what's imported, what needs review, what may be missing
   review --quarter Q [--all]   resolve rows that need you, one at a time
   suggest [--dry-run]          optional: ask Claude about rows no rule matched (redacted; off by default)
+  context                      write the redacted bookkeeping context for a Claude Project
   denylist                     regenerate and show the automatic deny-list (also runs on import)
   export --quarter Q           write sheet-ready ledger and totals CSVs
   reconcile --quarter Q        card payments matched to checking; what is unmatched
   compare --quarter Q          diff the tool's books against the hand-made sheet tabs
+  adopt-sheet --quarter Q      take your decisions from the hand-made sheet tabs (preview; --yes saves)
   close --quarter Q            mark a quarter closed (refuses while rows need review)
+  trim [--yes]                 remove stored rows dated before books_start
   report annual --year Y       property x quarter x category summary CSV
   eval                         score the pipeline against the fixtures' golden labels
   fixtures gen --out DIR       generate fake exports + golden labels
@@ -58,10 +62,18 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = runExport(args[1:], stdout, stderr)
 	case "compare":
 		err = runCompare(args[1:], stdout, stderr)
+	case "adopt-sheet":
+		err = runAdoptSheet(args[1:], stdout, stderr)
 	case "reconcile":
 		err = runReconcile(args[1:], stdout, stderr)
 	case "close":
 		err = runClose(args[1:], stdout, stderr)
+	case "serve":
+		err = runServe(args[1:], stdout, stderr)
+	case "trim":
+		err = runTrim(args[1:], stdout, stderr)
+	case "context":
+		err = runContext(args[1:], stdout, stderr)
 	case "report":
 		err = runReport(args[1:], stdout, stderr)
 	case "eval":
